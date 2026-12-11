@@ -281,7 +281,9 @@ router.get('/', optionalAuth, async (req: AuthRequest, res: Response): Promise<v
 
           const sanitizeBookingForAvailability = (b: any) => {
             const isOwner = requester && requester.id === b.userId;
-            const canSeePrivateDetails = Boolean(requester) || isRequesterAdmin || isOwner;
+            const canSeePrivateDetails = b.status === 'PENDING'
+              ? Boolean(isRequesterAdmin || isOwner)
+              : Boolean(requester);
 
             let sanitizedTitle: string;
             let sanitizedBookingId: string;
@@ -319,7 +321,7 @@ router.get('/', optionalAuth, async (req: AuthRequest, res: Response): Promise<v
               startTime: b.startTime,
               endTime: b.endTime,
               department: sanitizedDept,
-              bookedBy: canSeePrivateDetails ? (b.requestedBy || b.user?.name) : (b.requestedBy || undefined),
+              bookedBy: canSeePrivateDetails ? (b.requestedBy || b.user?.name) : undefined,
               purpose: canSeePrivateDetails ? b.purpose : undefined,
               participantCount: b.participantCount,
             };

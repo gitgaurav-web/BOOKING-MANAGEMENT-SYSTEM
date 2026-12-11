@@ -44,34 +44,64 @@ app.use(
   })
 );
 
-// Production CORS origin restriction based on CLIENT_URL & host matching
+// Production CORS origin restriction based on CLIENT_URL & strict institutional host matching
 const allowedOrigins = process.env.CLIENT_URL
-  ? process.env.CLIENT_URL.split(',').map((url) => url.trim().replace(/\/$/, ''))
+  ? process.env.CLIENT_URL.split(',').map((url) => url.trim().replace(/\/$/, '')).filter((url) => url && url !== '*')
   : [];
+
+const TRUSTED_DEPLOYMENT_HOSTS = new Set([
+  'booking-management-system-echw.onrender.com',
+  'client-nine-rose-96.vercel.app',
+  'sairamce.edu.in',
+]);
+
+function isOriginTrusted(origin: string): boolean {
+  const normalizedOrigin = origin.replace(/\/$/, '');
+
+  // Always allow explicitly configured CLIENT_URL entries
+  if (allowedOrigins.includes(normalizedOrigin)) {
+    return true;
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(normalizedOrigin);
+  } catch {
+    return false;
+  }
+
+  const hostname = parsedUrl.hostname.toLowerCase();
+
+  // Allow localhost/loopback only outside production
+  if (process.env.NODE_ENV !== 'production') {
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return true;
+    }
+  }
+
+  // In production, require HTTPS for remote origins
+  if (parsedUrl.protocol !== 'https:' && process.env.NODE_ENV === 'production') {
+    return false;
+  }
+
+  // Allow official institutional domain & subdomains and known project deployment hosts
+  if (TRUSTED_DEPLOYMENT_HOSTS.has(hostname) || hostname.endsWith('.sairamce.edu.in')) {
+    return true;
+  }
+
+  return false;
+}
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
-    // Allow server-to-server, mobile or curl requests without origin
+    // Allow server-to-server, same-origin, mobile or health-check requests without Origin header
     if (!origin) return callback(null, true);
 
-    // Always allow localhost and 127.0.0.1
-    if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
+    if (isOriginTrusted(origin)) {
       return callback(null, true);
     }
 
-    // Always allow Render domains
-    if (origin.endsWith('.onrender.com')) {
-      return callback(null, true);
-    }
-
-    // Allow explicitly configured CLIENT_URL origins
-    const normalizedOrigin = origin.replace(/\/$/, '');
-    if (allowedOrigins.length === 0 || allowedOrigins.includes(normalizedOrigin)) {
-      return callback(null, true);
-    }
-
-    // In single-host production deployment, allow client request origin
-    return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS policy.'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -128,14 +158,7 @@ const clientDistPath = possibleClientDistPaths.find((p) => fs.existsSync(p));
 
 if (clientDistPath) {
   console.log(`[PRODUCTION] Serving React client static build from: ${clientDistPath}`);
-  app.use(
-    express.static(clientDistPath, {
-      setHeaders: (res) => {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-      },
-    })
-  );
+  app.use(express.static(clientDistPath));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
       return next();

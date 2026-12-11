@@ -6,6 +6,8 @@ import { logActivity } from '../utils/helpers';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
+const VALID_ROLES = new Set(['USER', 'FACULTY', 'ADMIN', 'SUPER_ADMIN']);
+const VALID_STATUSES = new Set(['ACTIVE', 'INACTIVE']);
 
 // Departments: List all
 router.get('/departments', async (_req: Request, res: Response): Promise<void> => {
@@ -158,6 +160,16 @@ router.put('/:id', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimi
       return;
     }
 
+    if (role !== undefined && !VALID_ROLES.has(String(role))) {
+      res.status(400).json({ error: 'Invalid role. Allowed roles: USER, FACULTY, ADMIN, SUPER_ADMIN.' });
+      return;
+    }
+
+    if (status !== undefined && !VALID_STATUSES.has(String(status))) {
+      res.status(400).json({ error: 'Invalid status. Allowed statuses: ACTIVE, INACTIVE.' });
+      return;
+    }
+
     if (targetUser.role === 'SUPER_ADMIN') {
       if (role && role !== 'SUPER_ADMIN') {
         const count = await prisma.user.count({ where: { role: 'SUPER_ADMIN' } });
@@ -273,8 +285,20 @@ router.post('/', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimite
       return;
     }
 
-    if (password.length < 8) {
-      res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+    if (password.length < 8 || !/(?=.*[a-zA-Z])(?=.*[0-9])/.test(password)) {
+      res.status(400).json({ error: 'Password must be at least 8 characters long and include both letters and numbers.' });
+      return;
+    }
+
+    const assignedRole = role ? String(role) : 'FACULTY';
+    if (!VALID_ROLES.has(assignedRole)) {
+      res.status(400).json({ error: 'Invalid role specified.' });
+      return;
+    }
+
+    const assignedStatus = status ? String(status) : 'ACTIVE';
+    if (!VALID_STATUSES.has(assignedStatus)) {
+      res.status(400).json({ error: 'Invalid status specified.' });
       return;
     }
 
@@ -304,8 +328,8 @@ router.post('/', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimite
         passwordHash,
         phone: phone || null,
         departmentId: finalDeptId,
-        role: role || 'FACULTY',
-        status: status || 'ACTIVE',
+        role: assignedRole,
+        status: assignedStatus,
       },
       select: {
         id: true,
@@ -363,7 +387,8 @@ router.delete('/:id', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateL
         data: { userId: null },
       });
 
-      // 3. Delete user's bookings
+      // 3. Delete user's hall and vehicle bookings
+      await tx.vehicleBooking.deleteMany({ where: { userId: id } });
       await tx.booking.deleteMany({ where: { userId: id } });
 
       // 4. Delete the user

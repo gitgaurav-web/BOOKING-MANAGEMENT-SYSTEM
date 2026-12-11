@@ -10,6 +10,13 @@ import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
+// Prevent CSV / Excel formula injection (CWE-1236)
+function sanitizeCsvCell(value: unknown): string {
+  const str = String(value ?? '');
+  const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${formulaSafe.replace(/"/g, '""')}"`;
+}
+
 function formatBytes(bytes: number, decimals = 2): string {
   if (bytes === 0) return '0 Bytes';
   const k = 1024;
@@ -187,18 +194,18 @@ router.get('/export-csv', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), asy
     ];
 
     const rows = bookings.map(b => [
-      `"${b.bookingId}"`,
-      `"${b.hall.name}"`,
-      `"${b.eventName.replace(/"/g, '""')}"`,
-      `"${b.bookingDate}"`,
-      `"${b.startTime} - ${b.endTime}"`,
-      `"${b.bookingType}"`,
-      `"${b.department?.name || 'N/A'}"`,
-      `"${b.requestedBy}"`,
-      `"${b.contactNumber}"`,
-      `"${b.email}"`,
-      `"${b.status}"`,
-      `"${b.createdAt.toISOString()}"`,
+      sanitizeCsvCell(b.bookingId),
+      sanitizeCsvCell(b.hall.name),
+      sanitizeCsvCell(b.eventName),
+      sanitizeCsvCell(b.bookingDate),
+      sanitizeCsvCell(`${b.startTime} - ${b.endTime}`),
+      sanitizeCsvCell(b.bookingType),
+      sanitizeCsvCell(b.department?.name || 'N/A'),
+      sanitizeCsvCell(b.requestedBy),
+      sanitizeCsvCell(b.contactNumber),
+      sanitizeCsvCell(b.email),
+      sanitizeCsvCell(b.status),
+      sanitizeCsvCell(b.createdAt.toISOString()),
     ]);
 
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -430,26 +437,26 @@ router.get('/export-range', authenticate, requireRole('SUPER_ADMIN'), async (req
     ];
 
     const rows = bookings.map((b) => [
-      `"${b.bookingId}"`,
-      `"${(b.eventName || '').replace(/"/g, '""')}"`,
-      `"${(b.hall?.name || '').replace(/"/g, '""')}"`,
-      `"${b.bookingDate}"`,
-      `"${b.endDate || b.bookingDate}"`,
-      `"${b.startTime} - ${b.endTime}"`,
-      `"${b.bookingType}"`,
-      `"${(b.department?.name || 'N/A').replace(/"/g, '""')}"`,
-      `"${(b.requestedBy || '').replace(/"/g, '""')}"`,
-      `"${b.email || ''}"`,
-      `"${b.contactNumber || ''}"`,
-      `"${b.status}"`,
-      `"${(b.purpose || '').replace(/"/g, '""')}"`,
-      `"${b.participantCount || 0}"`,
-      `"${b.guestCount || 0}"`,
-      `"${b.mementoCount || 0}"`,
-      `"${b.attachmentUrl || ''}"`,
-      `"${(b.adminNotes || '').replace(/"/g, '""')}"`,
-      `"${(b.rejectionReason || '').replace(/"/g, '""')}"`,
-      `"${b.createdAt.toISOString()}"`,
+      sanitizeCsvCell(b.bookingId),
+      sanitizeCsvCell(b.eventName || ''),
+      sanitizeCsvCell(b.hall?.name || ''),
+      sanitizeCsvCell(b.bookingDate),
+      sanitizeCsvCell(b.endDate || b.bookingDate),
+      sanitizeCsvCell(`${b.startTime} - ${b.endTime}`),
+      sanitizeCsvCell(b.bookingType),
+      sanitizeCsvCell(b.department?.name || 'N/A'),
+      sanitizeCsvCell(b.requestedBy || ''),
+      sanitizeCsvCell(b.email || ''),
+      sanitizeCsvCell(b.contactNumber || ''),
+      sanitizeCsvCell(b.status),
+      sanitizeCsvCell(b.purpose || ''),
+      sanitizeCsvCell(b.participantCount || 0),
+      sanitizeCsvCell(b.guestCount || 0),
+      sanitizeCsvCell(b.mementoCount || 0),
+      sanitizeCsvCell(b.attachmentUrl || ''),
+      sanitizeCsvCell(b.adminNotes || ''),
+      sanitizeCsvCell(b.rejectionReason || ''),
+      sanitizeCsvCell(b.createdAt.toISOString()),
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');

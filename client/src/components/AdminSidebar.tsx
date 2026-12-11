@@ -52,7 +52,7 @@ export const AdminSidebar: React.FC = () => {
               key={link.path}
               to={link.path}
               end={link.exact}
-              className={({ isActive }) =>
+              className={({ isActive }: { isActive: boolean }) =>
                 `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
                   isActive
                     ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'

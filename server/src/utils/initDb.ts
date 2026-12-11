@@ -1,16 +1,33 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 const prisma = new PrismaClient();
+const WEAK_DEFAULT_PASSWORDS = new Set(['admin123', 'superadmin123', 'faculty123', 'password', '12345678']);
+
+function resolveSeedPassword(envValue: string | undefined, devFallback: string, label: string): string {
+  const isProd = process.env.NODE_ENV === 'production';
+  const trimmed = envValue?.trim();
+  if (!isProd) {
+    return trimmed || devFallback;
+  }
+  if (!trimmed || trimmed.length < 12 || WEAK_DEFAULT_PASSWORDS.has(trimmed.toLowerCase())) {
+    console.warn(`[SECURITY] No strong ${label} provided in production. Generating random high-entropy credential (SSO or admin reset required).`);
+    return crypto.randomBytes(32).toString('hex');
+  }
+  return trimmed;
+}
 
 export async function ensureDatabaseInitialized(): Promise<void> {
   try {
     const hallCount = await prisma.hall.count();
-    if (hallCount > 0) {
-      console.log(`[DATABASE] Ready with ${hallCount} campus halls configured.`);
+    const vehicleCount = await prisma.vehicle.count();
+    if (hallCount > 0 && vehicleCount > 0) {
+      console.log(`[DATABASE] Ready with ${hallCount} campus halls and ${vehicleCount} fleet vehicles configured.`);
       return;
     }
 
+    if (hallCount === 0) {
     console.log('[DATABASE] Empty database detected. Auto-initializing campus halls, departments, and administrative accounts...');
 
     // 1. Departments
@@ -34,10 +51,10 @@ export async function ensureDatabaseInitialized(): Promise<void> {
       departments[dept.code] = created;
     }
 
-    // 2. Default Administrative and Faculty Accounts
-    const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'admin123';
-    const superAdminPassword = process.env.SEED_SUPERADMIN_PASSWORD || 'superadmin123';
-    const facultyPassword = process.env.SEED_FACULTY_PASSWORD || 'faculty123';
+    // 2. Default Administrative and Faculty Accounts (hardened in production)
+    const adminPassword = resolveSeedPassword(process.env.SEED_ADMIN_PASSWORD, 'admin123', 'SEED_ADMIN_PASSWORD');
+    const superAdminPassword = resolveSeedPassword(process.env.SEED_SUPERADMIN_PASSWORD, 'superadmin123', 'SEED_SUPERADMIN_PASSWORD');
+    const facultyPassword = resolveSeedPassword(process.env.SEED_FACULTY_PASSWORD, 'faculty123', 'SEED_FACULTY_PASSWORD');
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(adminPassword, salt);
@@ -185,7 +202,9 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         status: 'ACTIVE',
       },
     });
+    } // end if (hallCount === 0)
 
+    if (vehicleCount === 0) {
     // 3b. Sairam Campus Transport Fleet (CTVRP)
     await prisma.vehicle.upsert({
       where: { registrationNo: 'KA-51-E-7707' },
@@ -261,7 +280,9 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         driverPhone: '+91 98451 22303',
       },
     });
+    } // end if (vehicleCount === 0)
 
+    if (hallCount === 0) {
     // 4. Default Settings
     const defaultSettings: Record<string, string> = {
       siteName: 'Sri Sairam College Facility Booking Portal',
@@ -288,8 +309,9 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         create: { key, value },
       });
     }
+    } // end settings block
 
-    console.log('[DATABASE] Campus halls, departments, accounts, and institutional settings auto-initialized successfully.');
+    console.log('[DATABASE] Campus halls, fleet vehicles, departments, and institutional settings verified.');
   } catch (error) {
     console.error('[DATABASE INIT WARNING]: Could not auto-seed database:', error);
   }

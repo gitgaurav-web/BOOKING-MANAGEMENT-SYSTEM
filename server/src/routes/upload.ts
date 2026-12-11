@@ -181,7 +181,7 @@ export async function handleAuthorizedFileDownload(req: Request, res: Response):
     return;
   }
 
-  // Verify ownership via attached booking if already saved
+  // Verify ownership via attached hall or vehicle booking if already saved
   const attachedBooking = await prisma.booking.findFirst({
     where: { attachmentUrl: { contains: safeFilename } },
   });
@@ -192,6 +192,23 @@ export async function handleAuthorizedFileDownload(req: Request, res: Response):
     if (!isOwner && !isSameDept) {
       res.status(403).json({
         error: 'Access denied: You are not authorized to view permission documents belonging to other faculty or departments.',
+      });
+      return;
+    }
+    res.sendFile(filePath);
+    return;
+  }
+
+  const attachedVehicleBooking = await prisma.vehicleBooking.findFirst({
+    where: { attachmentUrl: { contains: safeFilename } },
+  });
+
+  if (attachedVehicleBooking) {
+    const isOwner = attachedVehicleBooking.userId === dbUser.id;
+    const isSameDept = Boolean(dbUser.departmentId && attachedVehicleBooking.departmentId === dbUser.departmentId);
+    if (!isOwner && !isSameDept) {
+      res.status(403).json({
+        error: 'Access denied: You are not authorized to view trip documents belonging to other faculty or departments.',
       });
       return;
     }

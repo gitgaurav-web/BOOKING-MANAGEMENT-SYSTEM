@@ -731,13 +731,22 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promis
     }
 
     const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
-    if (!isAdmin && booking.userId !== req.user!.id && booking.status !== 'APPROVED') {
+    const isOwner = booking.userId === req.user!.id;
+    if (!isAdmin && !isOwner && booking.status !== 'APPROVED') {
       res.status(403).json({ error: 'Unauthorized to view this booking.' });
       return;
     }
 
+    const showPrivate = isAdmin || isOwner;
     res.json({
       ...booking,
+      contactNumber: showPrivate ? booking.contactNumber : 'Protected',
+      email: showPrivate ? booking.email : 'Protected',
+      attachmentUrl: showPrivate ? booking.attachmentUrl : null,
+      adminNotes: showPrivate ? booking.adminNotes : null,
+      user: showPrivate
+        ? booking.user
+        : { id: booking.user?.id, name: booking.requestedBy, email: 'Protected', phone: 'Protected' },
       specialRequirements: JSON.parse(booking.specialRequirements || '[]'),
     });
   } catch (error) {
