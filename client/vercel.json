@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://booking-management-system-echw.onrender.com/api/$1"
+      "destination": "https://ssce-facility-portal.onrender.com/api/$1"
     },
     {
       "source": "/uploads/(.*)",
-      "destination": "https://booking-management-system-echw.onrender.com/uploads/$1"
+      "destination": "https://ssce-facility-portal.onrender.com/uploads/$1"
     },
     {
       "source": "/(.*)",

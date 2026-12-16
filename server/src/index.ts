@@ -50,8 +50,8 @@ const allowedOrigins = process.env.CLIENT_URL
   : [];
 
 const TRUSTED_DEPLOYMENT_HOSTS = new Set([
-  'booking-management-system-echw.onrender.com',
-  'client-nine-rose-96.vercel.app',
+  'ssce-facility-portal.onrender.com',
+  'venues.sairamce.edu.in',
   'sairamce.edu.in',
 ]);
 
