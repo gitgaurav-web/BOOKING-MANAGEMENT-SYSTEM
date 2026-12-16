@@ -114,19 +114,12 @@ export const HowItWorksPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+        <div className="pt-2 text-center">
           <Link
             to="/book"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md shadow-blue-500/20 transition"
           >
             <span>Reserve Seminar or AV Hall Now</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link
-            to="/transport/book"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shadow-md transition"
-          >
-            <span>Book Campus Transport (CTVRP)</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -142,7 +135,7 @@ export const HowItWorksPage: React.FC = () => {
                 Institutional Rules &amp; Compliance Guidelines
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Mandatory regulations enforced for all seminar hall, AV hall, and campus transport reservations.
+                Mandatory regulations enforced for all Seminar Hall &amp; AV Hall reservations.
               </p>
             </div>
           </div>

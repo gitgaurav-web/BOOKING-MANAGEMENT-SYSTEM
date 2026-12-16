@@ -19,7 +19,7 @@ export const PrivacyPolicyPage: React.FC = () => {
             Privacy Policy &amp; Portal Terms
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            {settings.institutionName || 'Sri Sairam College of Engineering, Bengaluru'} — Central Facility &amp; Transport (CTVRP) Portal
+            {settings.institutionName || 'Sri Sairam College of Engineering, Bengaluru'} — Central Seminar &amp; AV Hall Booking Portal
           </p>
         </div>
 
@@ -44,10 +44,10 @@ export const PrivacyPolicyPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-2">
             <li>
-              <strong>Information Collected:</strong> When signing in via institutional credentials or Google Workspace SSO, we collect only your name, institutional email address, department affiliation, and contact number provided during facility/transport requisitions.
+              <strong>Information Collected:</strong> When signing in via institutional credentials or Google Workspace SSO, we collect only your name, institutional email address, department affiliation, and contact number provided during facility requisitions.
             </li>
             <li>
-              <strong>Purpose of Use:</strong> Your profile data is used solely to authenticate portal access, process seminar hall and campus vehicle reservations, send automated approval notifications, and generate institutional gate passes.
+              <strong>Purpose of Use:</strong> Your profile data is used solely to authenticate portal access, process seminar hall and AV hall reservations, send automated approval notifications, and generate institutional gate passes.
             </li>
             <li>
               <strong>Data Security &amp; Non-Disclosure:</strong> We do not sell, rent, or share institutional user data with external commercial third parties. Uploaded permission documents are stored securely and restricted to authorized administrators and the submitting faculty/department.
