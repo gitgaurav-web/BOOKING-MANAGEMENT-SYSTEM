@@ -1,16 +1,11 @@
-# SSCE Central Facility, Seminar Hall & Transport (CTVRP) Booking Management System
+# SSCE Seminar Hall & AV Hall Booking Management System
 
-A full-stack, role-based campus resource reservation portal built for **Sri Sairam College of Engineering, Bengaluru**, unifying two core institutional systems:
+A full-stack, role-based campus auditorium and seminar facility reservation portal built for **Sri Sairam College of Engineering, Bengaluru**:
 
-1. **Seminar Hall & AV Hall Booking System**
-   - Whole-hall and time-slot reservations for **Leo Muthu Central Seminar Hall** and **Sir M. Visvesvaraya AV Hall**.
-   - Month, Week, and List Availability Calendar with strict double-booking prevention.
-   - Holiday, maintenance, and blocked-date scheduling.
-   - QR-verified printable confirmation slips and automated email notifications with PDF gate passes.
-2. **Central Transport & Vehicle Reservation Portal (CTVRP)**
-   - Institutional fleet reservations for Campus Buses, Executive Staff Cars, and Project Vans.
-   - Passenger capacity validation, itinerary management, and atomic collision checks.
-   - Driver allocation, Admin fleet management desk, and printable QR-coded trip passes.
+- **Whole-Hall & Time-Slot Reservations** for **Leo Muthu Central Seminar Hall** and **Sir M. Visvesvaraya AV Hall**.
+- **Month, Week, and List Availability Calendar** with strict double-booking prevention.
+- **Holiday, Maintenance & Blocked-Date Scheduling** managed by administrators.
+- **QR-Verified Printable Confirmation Gate Passes** and automated institutional email notifications (HTTPS Webhook / Brevo / SMTP) with attached PDF gate passes.
 
 ---
 
@@ -66,7 +61,6 @@ In production, the compiled React frontend (`client/dist`) is bundled into `serv
 - `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/google` — Authentication & SSO
 - `GET /api/halls`, `GET /api/availability`, `GET /api/bookings` — Seminar/AV Hall availability & bookings
 - `PATCH /api/bookings/:id/approve`, `/reject`, `/cancel` — Booking approval workflow
-- `GET /api/vehicles`, `POST /api/vehicles/bookings`, `PATCH /api/vehicles/bookings/:id/status` — Transport (CTVRP) fleet & trip workflow
 - `POST /api/upload`, `GET /uploads/:filename` — Verified & authorized document handling
 - `GET /api/reports/summary`, `GET /api/reports/export-csv` — Analytics & CSV export
 - `GET /api/settings`, `PUT /api/settings`, `GET /api/activity-logs` — Institutional configuration & audit trail

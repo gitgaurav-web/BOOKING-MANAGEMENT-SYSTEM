@@ -226,75 +226,86 @@ interface VerifiedGoogleProfile {
   picture?: string;
 }
 
-async function verifyGoogleAuthToken(token: string): Promise<VerifiedGoogleProfile> {
+export async function verifyGoogleAuthToken(
+  token: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<VerifiedGoogleProfile> {
   const cleanToken = token.trim();
   if (!cleanToken) {
     throw new Error('Google credential token is missing.');
   }
 
-  // 1. Try Google ID Token verification (JWT with 3 parts: header.payload.signature)
+  const configuredClientId = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const validIssuers = ['accounts.google.com', 'https://accounts.google.com'];
+
+  // 1. Google ID Token verification (JWT with 3 parts: header.payload.signature)
   if (cleanToken.split('.').length === 3) {
-    try {
-      const idTokenRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanToken)}`
-      );
-      if (idTokenRes.ok) {
-        const idData: any = await idTokenRes.json();
+    const idTokenRes = await fetchImpl(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanToken)}`
+    );
+    if (!idTokenRes.ok) {
+      throw new Error('Invalid or expired Google ID token.');
+    }
 
-        // Validate Google issuer
-        const validIssuers = ['accounts.google.com', 'https://accounts.google.com'];
-        if (!validIssuers.includes(idData.iss)) {
-          throw new Error('Untrusted Google token issuer.');
-        }
+    const idData: any = await idTokenRes.json();
+    if (!validIssuers.includes(idData.iss)) {
+      throw new Error('Untrusted Google token issuer.');
+    }
+    if (!idData.email) {
+      throw new Error('Google token does not contain an email address.');
+    }
+    if (idData.email_verified !== 'true' && idData.email_verified !== true) {
+      throw new Error('Google email address is not verified.');
+    }
+    if (configuredClientId && idData.aud !== configuredClientId) {
+      throw new Error('Google token audience does not match this application (untrusted client token).');
+    }
 
-        // Validate verified email presence
-        if (!idData.email) {
-          throw new Error('Google token does not contain an email address.');
-        }
-        if (idData.email_verified !== 'true' && idData.email_verified !== true) {
-          throw new Error('Google email address is not verified.');
-        }
+    return {
+      email: idData.email.trim().toLowerCase(),
+      name: idData.name,
+      picture: idData.picture,
+    };
+  }
 
-        const configuredClientId = process.env.GOOGLE_CLIENT_ID;
-        if (configuredClientId && idData.aud !== configuredClientId) {
-          throw new Error('Google token audience does not match this application (untrusted client token).');
-        }
-
-        return {
-          email: idData.email.trim().toLowerCase(),
-          name: idData.name,
-          picture: idData.picture,
-        };
-      }
-    } catch (err: any) {
-      console.warn('[Google SSO] ID token verification attempt failed:', err.message);
+  // 2. Google OAuth2 Access Token verification (strict tokeninfo audience check + userinfo profile)
+  if (configuredClientId) {
+    const tokenInfoRes = await fetchImpl(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(cleanToken)}`
+    );
+    if (!tokenInfoRes.ok) {
+      throw new Error('Invalid or expired Google OAuth access token.');
+    }
+    const tokenInfo: any = await tokenInfoRes.json();
+    const tokenAudience = (tokenInfo.aud || tokenInfo.azp || '').trim();
+    if (tokenAudience !== configuredClientId) {
+      throw new Error('Google token audience does not match this application (untrusted client token).');
+    }
+    if (tokenInfo.email_verified !== undefined && tokenInfo.email_verified !== 'true' && tokenInfo.email_verified !== true) {
+      throw new Error('Google account email is not verified.');
     }
   }
 
-  // 2. Try Google OAuth2 Access Token verification via userinfo endpoint
-  try {
-    const userinfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: `Bearer ${cleanToken}` },
-    });
-    if (userinfoRes.ok) {
-      const userData: any = await userinfoRes.json();
-      if (!userData.email) {
-        throw new Error('Google user profile does not contain an email address.');
-      }
-      if (userData.email_verified !== true && userData.email_verified !== 'true') {
-        throw new Error('Google account email is not verified.');
-      }
-      return {
-        email: userData.email.trim().toLowerCase(),
-        name: userData.name,
-        picture: userData.picture,
-      };
-    }
-  } catch (err: any) {
-    console.warn('[Google SSO] Access token verification attempt failed:', err.message);
+  const userinfoRes = await fetchImpl('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${cleanToken}` },
+  });
+  if (!userinfoRes.ok) {
+    throw new Error('Invalid, expired, or rejected Google authentication credential.');
   }
 
-  throw new Error('Invalid, expired, or rejected Google authentication credential.');
+  const userData: any = await userinfoRes.json();
+  if (!userData.email) {
+    throw new Error('Google user profile does not contain an email address.');
+  }
+  if (userData.email_verified !== true && userData.email_verified !== 'true') {
+    throw new Error('Google account email is not verified.');
+  }
+
+  return {
+    email: userData.email.trim().toLowerCase(),
+    name: userData.name,
+    picture: userData.picture,
+  };
 }
 
 // Google Institutional SSO Endpoint (Cryptographically verified)
@@ -331,12 +342,17 @@ router.post('/google', authRateLimiter, async (req: Request, res: Response): Pro
       return;
     }
 
-    // Auto-detect Department from email prefix if possible (e.g. hod.cse, faculty.ece)
+    // Auto-detect Department from email prefix if possible (e.g. hod.cse, hod.hs, faculty.ece)
     let matchedDepartmentId: string | null = null;
     const depts = await prisma.department.findMany({ where: { status: 'ACTIVE' } });
+    const localPart = cleanEmail.split('@')[0] || '';
     for (const d of depts) {
       const code = d.code.toLowerCase().trim();
-      if (cleanEmail.includes(code)) {
+      if (
+        localPart.includes(code) ||
+        (code === 's&h' && (localPart.includes('.hs') || localPart.startsWith('hs.') || localPart.includes('humanities'))) ||
+        (code === 'ped' && (localPart.includes('sports') || localPart.includes('physical')))
+      ) {
         matchedDepartmentId = d.id;
         break;
       }

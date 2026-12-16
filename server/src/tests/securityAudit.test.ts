@@ -6,6 +6,7 @@ import { app } from '../index';
 import { prisma } from '../prisma';
 import { getJwtSecret } from '../utils/jwt';
 import { getLocalIsoDate } from '../utils/dateValidation';
+import { verifyGoogleAuthToken } from '../routes/auth';
 
 function getFutureDate(daysAhead: number): string {
   const [y, m, d] = getLocalIsoDate().split('-').map(Number);
@@ -126,100 +127,60 @@ test('Security Audit: GET /api/bookings/:id masks private contact PII for non-ow
   }
 });
 
-test('Security Audit: Vehicle booking route enforces capacity bounds, past-date rejection, and hides other faculty PII', async () => {
-  const vehicle = await prisma.vehicle.findFirst({ where: { status: 'ACTIVE' } });
-  const facultyA = await prisma.user.findFirst({ where: { role: 'FACULTY' } });
-  const facultyB = await prisma.user.findFirst({ where: { role: 'FACULTY', id: { not: facultyA?.id } } });
-  if (!vehicle || !facultyA || !facultyB) return;
-
-  const server = http.createServer(app);
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  const { port } = server.address() as { port: number };
-  const baseUrl = `http://127.0.0.1:${port}`;
-
-  const tokenA = jwt.sign(
-    { id: facultyA.id, email: facultyA.email, role: facultyA.role, name: facultyA.name },
-    getJwtSecret(),
-    { expiresIn: '1h' }
-  );
-  const tokenB = jwt.sign(
-    { id: facultyB.id, email: facultyB.email, role: facultyB.role, name: facultyB.name },
-    getJwtSecret(),
-    { expiresIn: '1h' }
-  );
-
-  let createdTripId: string | null = null;
+test('Security Audit: Google OAuth verification rejects untrusted client audience for both ID tokens and access tokens', async () => {
+  const prevClientId = process.env.GOOGLE_CLIENT_ID;
+  process.env.GOOGLE_CLIENT_ID = 'trusted-ssce-client.apps.googleusercontent.com';
 
   try {
-    // 1. Over-capacity request must return 400
-    const overCapRes = await fetch(`${baseUrl}/api/vehicles/bookings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
-      body: JSON.stringify({
-        vehicleId: vehicle.id,
-        tripTitle: 'Over Capacity Test',
-        pickupLocation: 'Campus Gate',
-        dropLocation: 'ISRO Bengaluru',
-        passengerCount: vehicle.capacity + 50,
-        startDate: getFutureDate(30),
-        departureTime: '09:00',
-        returnTime: '17:00',
-      }),
-    });
-    assert.strictEqual(overCapRes.status, 400);
+    // 1. Access token from a different OAuth app must be rejected
+    const mockWrongAccessFetch = (async () =>
+      new Response(JSON.stringify({ aud: 'attacker-client.apps.googleusercontent.com', email: 'faculty.ece@sairamce.edu.in', email_verified: 'true' }), {
+        status: 200,
+      })) as typeof fetch;
 
-    // 2. Past date request must return 400
-    const pastRes = await fetch(`${baseUrl}/api/vehicles/bookings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
-      body: JSON.stringify({
-        vehicleId: vehicle.id,
-        tripTitle: 'Past Date Test',
-        pickupLocation: 'Campus Gate',
-        dropLocation: 'ISRO Bengaluru',
-        passengerCount: 2,
-        startDate: '2020-01-10',
-        departureTime: '09:00',
-        returnTime: '17:00',
-      }),
-    });
-    assert.strictEqual(pastRes.status, 400);
+    await assert.rejects(
+      () => verifyGoogleAuthToken('ya29.fake-access-token', mockWrongAccessFetch),
+      /audience does not match/i
+    );
 
-    // 3. Valid booking succeeds, and GET /api/vehicles/:id hides coordinatorPhone/email from facultyB
-    const validRes = await fetch(`${baseUrl}/api/vehicles/bookings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
-      body: JSON.stringify({
-        vehicleId: vehicle.id,
-        tripTitle: 'Industrial Visit Security Check',
-        pickupLocation: 'Campus Gate 1',
-        dropLocation: 'HAL Bengaluru',
-        passengerCount: 2,
-        coordinatorPhone: '+91 9123456789',
-        email: facultyA.email,
-        startDate: getFutureDate(31),
-        departureTime: '09:00',
-        returnTime: '17:00',
-      }),
-    });
-    assert.strictEqual(validRes.status, 201);
-    const created = (await validRes.json()) as any;
-    createdTripId = created.id;
+    // 2. ID token from a different OAuth app must be rejected (must not silently pass or fall back)
+    const mockWrongIdFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          iss: 'https://accounts.google.com',
+          aud: 'attacker-client.apps.googleusercontent.com',
+          email: 'faculty.ece@sairamce.edu.in',
+          email_verified: 'true',
+        }),
+        { status: 200 }
+      )) as typeof fetch;
 
-    const vehRes = await fetch(`${baseUrl}/api/vehicles/${vehicle.id}`, {
-      headers: { Authorization: `Bearer ${tokenB}` },
-    });
-    assert.strictEqual(vehRes.status, 200);
-    const vehData = (await vehRes.json()) as any;
-    const match = vehData.bookings.find((b: any) => b.id === createdTripId);
-    assert.ok(match);
-    assert.strictEqual(match.coordinatorPhone, undefined);
-    assert.strictEqual(match.email, undefined);
+    await assert.rejects(
+      () => verifyGoogleAuthToken('header.payload.signature', mockWrongIdFetch),
+      /audience does not match/i
+    );
+
+    // 3. Matching GOOGLE_CLIENT_ID access token succeeds via tokeninfo + userinfo
+    const mockValidAccessFetch = (async (url: any) => {
+      const target = String(url);
+      if (target.includes('tokeninfo')) {
+        return new Response(
+          JSON.stringify({ azp: 'trusted-ssce-client.apps.googleusercontent.com', email_verified: 'true' }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({ email: 'Faculty.ECE@sairamce.edu.in', name: 'Prof. R. Anand', email_verified: true }),
+        { status: 200 }
+      );
+    }) as typeof fetch;
+
+    const verified = await verifyGoogleAuthToken('ya29.valid-access-token', mockValidAccessFetch);
+    assert.strictEqual(verified.email, 'faculty.ece@sairamce.edu.in');
+    assert.strictEqual(verified.name, 'Prof. R. Anand');
   } finally {
-    if (createdTripId) {
-      await prisma.vehicleBooking.delete({ where: { id: createdTripId } });
-    }
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevClientId !== undefined) process.env.GOOGLE_CLIENT_ID = prevClientId;
+    else delete process.env.GOOGLE_CLIENT_ID;
   }
 });
 

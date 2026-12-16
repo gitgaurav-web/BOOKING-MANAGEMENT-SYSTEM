@@ -891,7 +891,7 @@ export const AdminSettingsPage: React.FC = () => {
                 </div>
                 <p className="text-[11px] opacity-85">
                   {emailStatus.configured
-                    ? `Sender address: ${emailStatus.sender}. Real confirmation emails are enabled for Seminar Halls & CTVRP Transport.`
+                    ? `Sender address: ${emailStatus.sender}. Real confirmation emails are enabled for Seminar Hall & AV Hall bookings.`
                     : 'Set EMAIL_WEBHOOK_URL (or BREVO_API_KEY / SMTP_*) on Render to deliver real emails to @sairamce.edu.in inboxes.'}
                 </p>
                 {testEmailResult && (
