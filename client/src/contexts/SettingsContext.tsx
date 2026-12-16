@@ -22,6 +22,7 @@ export interface SystemSettings {
   iqacNotificationEmail?: string;
   storeNotificationEmail?: string;
   bookingTermsAndConditions?: string;
+  googleClientId?: string;
   // Super Admin Email Customization
   emailHeaderTitle?: string;
   emailHeaderSubtitle?: string;

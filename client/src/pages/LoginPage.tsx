@@ -36,7 +36,7 @@ export const LoginPage: React.FC = () => {
   const [showPersonaPicker, setShowPersonaPicker] = useState(true);
 
   const isDev = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_PERSONAS === 'true';
-  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || settings.googleClientId || '').trim();
 
   // Decode Google JWT Credential Response
   const handleGoogleCredentialResponse = async (response: any) => {

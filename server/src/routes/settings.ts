@@ -115,6 +115,9 @@ router.get('/', async (_req: Request, res: Response): Promise<void> => {
       }
     }
 
+    // Expose configured public Google OAuth Client ID (read-only from server env)
+    settingsMap.googleClientId = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+
     res.json(settingsMap);
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve settings.' });
