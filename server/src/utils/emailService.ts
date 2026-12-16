@@ -19,6 +19,9 @@ function getTransporter(): Transporter | null {
       host,
       port,
       secure: process.env.SMTP_SECURE === 'true' || port === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: {
         user,
         pass,
@@ -569,6 +572,112 @@ function renderBrandedEmailFrame(params: {
   `;
 }
 
+function serializeAttachmentsBase64(mailAttachments: any[]) {
+  const out: { filename: string; contentBase64: string; contentType: string; cid?: string }[] = [];
+  for (const att of mailAttachments) {
+    try {
+      let buf: Buffer | null = null;
+      if (Buffer.isBuffer(att.content)) {
+        buf = att.content;
+      } else if (typeof att.path === 'string' && fs.existsSync(att.path)) {
+        buf = fs.readFileSync(att.path);
+      }
+      if (!buf) continue;
+      out.push({
+        filename: att.filename || 'attachment',
+        contentBase64: buf.toString('base64'),
+        contentType: att.contentType || (String(att.filename || '').endsWith('.png') ? 'image/png' : 'application/pdf'),
+        ...(att.cid ? { cid: String(att.cid) } : {}),
+      });
+    } catch {
+      // Skip unreadable attachment
+    }
+  }
+  return out;
+}
+
+async function dispatchViaHttpsProviders(params: {
+  fromAddress: string;
+  recipientEmails: string;
+  subject: string;
+  htmlContent: string;
+  mailAttachments: any[];
+  logSummary: string;
+}): Promise<{ handled: boolean; sent: boolean; provider?: string; error?: string }> {
+  const webhookUrl = (process.env.EMAIL_WEBHOOK_URL || '').trim();
+  const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+
+  if (webhookUrl) {
+    try {
+      const encodedAttachments = serializeAttachmentsBase64(params.mailAttachments);
+      const res = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          secret: (process.env.EMAIL_WEBHOOK_SECRET || '').trim(),
+          to: params.recipientEmails,
+          subject: params.subject,
+          html: params.htmlContent,
+          senderName: 'Sri Sairam Central Facilities',
+          attachments: encodedAttachments,
+        }),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error(`Webhook HTTP ${res.status}: ${text.slice(0, 200)}`);
+      }
+      let parsed: any = null;
+      try { parsed = JSON.parse(text); } catch { /* ignore non-json */ }
+      if (parsed && parsed.ok === false) {
+        throw new Error(parsed.error || 'Email webhook rejected request');
+      }
+      console.log(`[EmailService] Dispatched via HTTPS Webhook (${params.logSummary}) to [${params.recipientEmails}]`);
+      return { handled: true, sent: true, provider: 'HTTPS_WEBHOOK' };
+    } catch (err: any) {
+      console.error(`[EmailService] HTTPS Webhook failed for [${params.recipientEmails}]:`, err?.message || err);
+      return { handled: true, sent: false, provider: 'HTTPS_WEBHOOK', error: err?.message || 'HTTPS Webhook error' };
+    }
+  }
+
+  if (brevoApiKey) {
+    try {
+      const encodedAttachments = serializeAttachmentsBase64(params.mailAttachments).filter((a) => !a.cid);
+      const fromMatch = params.fromAddress.match(/^(.*)<([^>]+)>$/);
+      const senderName = fromMatch ? fromMatch[1].trim() : 'Sri Sairam Central Facilities';
+      const senderEmail = fromMatch ? fromMatch[2].trim() : (process.env.SMTP_USER || 'venues.portal@gmail.com');
+      const toList = params.recipientEmails.split(',').map((e) => ({ email: e.trim() })).filter((e) => e.email);
+
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': brevoApiKey,
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: toList,
+          subject: params.subject,
+          htmlContent: params.htmlContent,
+          ...(encodedAttachments.length > 0
+            ? { attachment: encodedAttachments.map((a) => ({ name: a.filename, content: a.contentBase64 })) }
+            : {}),
+        }),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error(`Brevo API ${res.status}: ${text.slice(0, 200)}`);
+      }
+      console.log(`[EmailService] Dispatched via Brevo HTTPS API (${params.logSummary}) to [${params.recipientEmails}]`);
+      return { handled: true, sent: true, provider: 'BREVO_API' };
+    } catch (err: any) {
+      console.error(`[EmailService] Brevo API failed for [${params.recipientEmails}]:`, err?.message || err);
+      return { handled: true, sent: false, provider: 'BREVO_API', error: err?.message || 'Brevo API error' };
+    }
+  }
+
+  return { handled: false, sent: false };
+}
+
 async function dispatchEmail(params: {
   fromAddress: string;
   recipientList: { email: string; roleTag: string }[];
@@ -581,6 +690,20 @@ async function dispatchEmail(params: {
   const recipientEmails = recipientList.map((r) => r.email).filter(Boolean).join(', ');
   if (!recipientEmails) return false;
 
+  // Priority 1: Port-443 HTTPS Providers (Render Free Tier blocks SMTP ports 25/465/587)
+  const httpsAttempt = await dispatchViaHttpsProviders({
+    fromAddress,
+    recipientEmails,
+    subject,
+    htmlContent,
+    mailAttachments,
+    logSummary,
+  });
+  if (httpsAttempt.handled) {
+    return httpsAttempt.sent;
+  }
+
+  // Priority 2: Standard Nodemailer SMTP (VPS / Paid Cloud / Localhost)
   const activeTransporter = getTransporter();
   if (activeTransporter) {
     try {
@@ -772,31 +895,54 @@ export async function sendVehicleNotificationEmail(payload: VehicleEmailPayload)
 }
 
 export function getSmtpDiagnostics() {
+  const webhookUrl = (process.env.EMAIL_WEBHOOK_URL || '').trim();
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
   const host = (process.env.SMTP_HOST || '').trim();
   const user = (process.env.SMTP_USER || '').trim();
   const pass = (process.env.SMTP_PASS || '').trim();
   const port = parseInt(process.env.SMTP_PORT || '587', 10);
   const secure = process.env.SMTP_SECURE === 'true' || port === 465;
-  const configured = Boolean(host && user && pass);
 
+  if (webhookUrl) {
+    return {
+      configured: true,
+      mode: 'HTTPS_WEBHOOK' as const,
+      host: 'script.google.com (Port 443 HTTPS)',
+      port: 443,
+      secure: true,
+      sender: process.env.SMTP_FROM || user || 'venues.portal@gmail.com',
+    };
+  }
+
+  if (brevoKey) {
+    return {
+      configured: true,
+      mode: 'BREVO_API' as const,
+      host: 'api.brevo.com (Port 443 HTTPS)',
+      port: 443,
+      secure: true,
+      sender: process.env.SMTP_FROM || user || 'venues.portal@gmail.com',
+    };
+  }
+
+  const smtpConfigured = Boolean(host && user && pass);
   return {
-    configured,
-    mode: configured ? ('SMTP' as const) : ('SIMULATED' as const),
-    host: configured ? host : null,
+    configured: smtpConfigured,
+    mode: smtpConfigured ? ('SMTP' as const) : ('SIMULATED' as const),
+    host: smtpConfigured ? host : null,
     port,
     secure,
-    sender: process.env.SMTP_FROM || (configured ? user : 'facilities@sairamce.edu.in'),
+    sender: process.env.SMTP_FROM || (smtpConfigured ? user : 'facilities@sairamce.edu.in'),
   };
 }
 
-export async function sendTestDiagnosticEmail(recipientEmail: string): Promise<{ sent: boolean; mode: 'SMTP' | 'SIMULATED'; message: string }> {
+export async function sendTestDiagnosticEmail(recipientEmail: string): Promise<{ sent: boolean; mode: string; message: string }> {
   const diag = getSmtpDiagnostics();
-  const activeTransporter = getTransporter();
-  if (!activeTransporter) {
+  if (!diag.configured) {
     return {
       sent: false,
       mode: 'SIMULATED',
-      message: 'SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) are not configured on the server yet. Emails currently run in simulated console-log mode.',
+      message: 'No HTTPS Email Webhook (EMAIL_WEBHOOK_URL), Brevo API (BREVO_API_KEY), or SMTP credentials are configured yet.',
     };
   }
 
@@ -807,25 +953,57 @@ export async function sendTestDiagnosticEmail(recipientEmail: string): Promise<{
     emailConfig,
     sealPath,
     statusColor: '#059669',
-    headline: 'SMTP Email Delivery Verification Test',
+    headline: 'Email Delivery Verification Test',
     innerBodyHtml: `
       <div style="padding: 28px 24px;">
         <p style="font-size: 14px; color: #0f172a; margin: 0 0 12px;">
           This is an automated verification message from the <strong>Sri Sairam College of Engineering Facility &amp; Transport Booking Portal</strong>.
         </p>
         <p style="font-size: 13px; color: #334155; line-height: 1.6;">
-          Your production SMTP configuration (<strong>${escapeHtml(diag.host || '')}:${diag.port}</strong>) is working properly and ready to deliver hall &amp; CTVRP transport notifications.
+          Your production email transport (<strong>${escapeHtml(diag.mode)} &bull; ${escapeHtml(diag.host || '')}</strong>) is working properly and ready to deliver hall &amp; CTVRP transport notifications.
         </p>
       </div>
     `,
   });
+
+  const mailAttachments: any[] = sealPath
+    ? [{ filename: 'sairam-seal.png', path: sealPath, cid: 'college-seal-logo' }]
+    : [];
+
+  const httpsAttempt = await dispatchViaHttpsProviders({
+    fromAddress,
+    recipientEmails: recipientEmail,
+    subject: 'SSCE Facility Portal - Email Delivery Verified',
+    htmlContent,
+    mailAttachments,
+    logSummary: `Diagnostic test (${diag.mode})`,
+  });
+
+  if (httpsAttempt.handled) {
+    return {
+      sent: httpsAttempt.sent,
+      mode: httpsAttempt.provider || diag.mode,
+      message: httpsAttempt.sent
+        ? `Verification email successfully dispatched to ${recipientEmail} via ${httpsAttempt.provider}.`
+        : `HTTPS email dispatch failed: ${httpsAttempt.error}`,
+    };
+  }
+
+  const activeTransporter = getTransporter();
+  if (!activeTransporter) {
+    return {
+      sent: false,
+      mode: 'SIMULATED',
+      message: 'No active mail transporter available.',
+    };
+  }
 
   await activeTransporter.sendMail({
     from: fromAddress,
     to: recipientEmail,
     subject: 'SSCE Facility Portal - SMTP Email Delivery Verified',
     html: htmlContent,
-    attachments: sealPath ? [{ filename: 'sairam-seal.png', path: sealPath, cid: 'college-seal-logo' }] : [],
+    attachments: mailAttachments,
   });
 
   return {

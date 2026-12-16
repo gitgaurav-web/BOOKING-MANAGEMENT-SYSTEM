@@ -51,7 +51,7 @@ export const AdminSettingsPage: React.FC = () => {
   const [showEmailPreview, setShowEmailPreview] = useState(true);
   const [emailStatus, setEmailStatus] = useState<{
     configured: boolean;
-    mode: 'SMTP' | 'SIMULATED';
+    mode: string;
     host: string | null;
     port: number;
     sender: string;
@@ -885,14 +885,14 @@ export const AdminSettingsPage: React.FC = () => {
                 <div className="font-bold flex items-center gap-2">
                   <span>
                     {emailStatus.configured
-                      ? `Live SMTP Active (${emailStatus.host}:${emailStatus.port})`
-                      : 'SMTP Not Configured — Running in Simulated Console Mode'}
+                      ? `Live Email Active — ${emailStatus.mode} (${emailStatus.host || `Port ${emailStatus.port}`})`
+                      : 'Email Not Configured — Running in Simulated Console Mode'}
                   </span>
                 </div>
                 <p className="text-[11px] opacity-85">
                   {emailStatus.configured
                     ? `Sender address: ${emailStatus.sender}. Real confirmation emails are enabled for Seminar Halls & CTVRP Transport.`
-                    : 'Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, and SMTP_FROM on Render to deliver real emails to @sairamce.edu.in inboxes.'}
+                    : 'Set EMAIL_WEBHOOK_URL (or BREVO_API_KEY / SMTP_*) on Render to deliver real emails to @sairamce.edu.in inboxes.'}
                 </p>
                 {testEmailResult && (
                   <p className={`text-[11px] font-semibold ${testEmailResult.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
