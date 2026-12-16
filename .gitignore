@@ -11,6 +11,8 @@ node_modules/
 *.db
 *.db-journal
 dev.db
+server/prisma/sqlite-backup.json
+.vercel/
 
 # Build outputs & caches
 dist/

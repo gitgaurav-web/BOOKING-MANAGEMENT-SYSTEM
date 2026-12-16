@@ -210,3 +210,13 @@ model VehicleBooking {
   updatedAt           DateTime    @updatedAt
 }
 
+model UploadedFile {
+  id        String   @id @default(uuid())
+  filename  String   @unique
+  mimeType  String
+  size      Int
+  data      Bytes
+  userId    String
+  createdAt DateTime @default(now())
+}
+

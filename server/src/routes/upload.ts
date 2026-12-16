@@ -3,12 +3,14 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import jwt from 'jsonwebtoken';
-import { authenticate } from '../middleware/auth';
+import { authenticate, AuthRequest } from '../middleware/auth';
 import { getJwtSecret } from '../utils/jwt';
+import { apiMutationRateLimiter } from '../middleware/rateLimiter';
+import { prisma } from '../prisma';
 
 const router = Router();
 
-// Ensure uploads folder exists (Configurable via UPLOADS_DIR for persistent volumes)
+// Ensure uploads folder exists (Configurable via UPLOADS_DIR for local / disk storage)
 export const getUploadDirectory = (): string => {
   const dir = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(process.cwd(), 'uploads');
   if (!fs.existsSync(dir)) {
@@ -17,20 +19,18 @@ export const getUploadDirectory = (): string => {
   return dir;
 };
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, getUploadDirectory());
-  },
-  filename: (req: any, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const uploaderId = req.user?.id || 'anon';
-    const uniqueSuffix = `u-${uploaderId}-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
-    cb(null, uniqueSuffix);
-  },
-});
+const shouldStoreInDatabase = (): boolean => {
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  return (
+    process.env.UPLOAD_STORAGE === 'db' ||
+    dbUrl.startsWith('postgres://') ||
+    dbUrl.startsWith('postgresql://') ||
+    process.env.NODE_ENV === 'production'
+  );
+};
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (_req, file, cb) => {
     const allowedExts = ['.pdf', '.png', '.jpg', '.jpeg', '.doc', '.docx'];
@@ -56,18 +56,14 @@ const upload = multer({
 });
 
 // Security: Verify file signature (magic bytes) to prevent extension spoofing
-function verifyFileSignature(filePath: string, ext: string): boolean {
+function verifyFileSignature(buffer: Buffer, ext: string): boolean {
   try {
-    const buffer = Buffer.alloc(8);
-    const fd = fs.openSync(filePath, 'r');
-    fs.readSync(fd, buffer, 0, 8, 0);
-    fs.closeSync(fd);
-
+    if (!buffer || buffer.length < 4) return false;
     const cleanExt = ext.toLowerCase();
 
     // PDF: %PDF- (0x25 0x50 0x44 0x46)
     if (cleanExt === '.pdf') {
-      return buffer.slice(0, 4).toString('ascii') === '%PDF';
+      return buffer.subarray(0, 4).toString('ascii') === '%PDF';
     }
 
     // PNG: 89 50 4E 47 0D 0A 1A 0A
@@ -97,9 +93,7 @@ function verifyFileSignature(filePath: string, ext: string): boolean {
   }
 }
 
-import { apiMutationRateLimiter } from '../middleware/rateLimiter';
-
-router.post('/', authenticate, apiMutationRateLimiter, upload.single('file'), (req: Request, res: Response): void => {
+router.post('/', authenticate, apiMutationRateLimiter, upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.file) {
       res.status(400).json({ error: 'No file uploaded.' });
@@ -107,40 +101,49 @@ router.post('/', authenticate, apiMutationRateLimiter, upload.single('file'), (r
     }
 
     const ext = path.extname(req.file.originalname).toLowerCase();
-    const isValidSignature = verifyFileSignature(req.file.path, ext);
+    const isValidSignature = verifyFileSignature(req.file.buffer, ext);
 
     if (!isValidSignature) {
-      // Security: Clean up spoofed / suspicious file immediately
-      try {
-        if (fs.existsSync(req.file.path)) {
-          fs.unlinkSync(req.file.path);
-        }
-      } catch (cleanupErr) {
-        console.error('Failed to cleanup rejected file:', cleanupErr);
-      }
       res.status(400).json({
         error: 'Invalid file content: The file content does not match its declared document type or signature.',
       });
       return;
     }
 
-    const fileUrl = `/uploads/${req.file.filename}`;
+    const uploaderId = req.user?.id || 'anon';
+    const filename = `u-${uploaderId}-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+
+    if (shouldStoreInDatabase()) {
+      await prisma.uploadedFile.create({
+        data: {
+          filename,
+          mimeType: req.file.mimetype,
+          size: req.file.size,
+          data: req.file.buffer,
+          userId: uploaderId,
+        },
+      });
+    } else {
+      const destPath = path.join(getUploadDirectory(), filename);
+      fs.writeFileSync(destPath, req.file.buffer);
+    }
+
+    const fileUrl = `/uploads/${filename}`;
     res.json({
       url: fileUrl,
       originalName: req.file.originalname,
       size: req.file.size,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || 'File upload failed.' });
+    console.error('File upload error:', error);
+    res.status(500).json({ error: 'File upload failed.' });
   }
 });
 
-import { prisma } from '../prisma';
-
 export async function handleAuthorizedFileDownload(req: Request, res: Response): Promise<void> {
   const authHeader = req.headers.authorization;
-  const token = (authHeader && authHeader.startsWith('Bearer ')) 
-    ? authHeader.split(' ')[1] 
+  const token = (authHeader && authHeader.startsWith('Bearer '))
+    ? authHeader.split(' ')[1]
     : (req.query.token as string);
 
   if (!token) {
@@ -169,15 +172,31 @@ export async function handleAuthorizedFileDownload(req: Request, res: Response):
 
   const safeFilename = path.basename(req.params.filename);
   const filePath = path.join(getUploadDirectory(), safeFilename);
+  const existsOnDisk = fs.existsSync(filePath);
+  const dbFile = existsOnDisk
+    ? null
+    : await prisma.uploadedFile.findUnique({ where: { filename: safeFilename } });
 
-  if (!fs.existsSync(filePath)) {
+  if (!existsOnDisk && !dbFile) {
     res.status(404).json({ error: 'Requested file not found.' });
     return;
   }
 
+  const sendAuthorizedContent = () => {
+    if (existsOnDisk) {
+      res.sendFile(filePath);
+      return;
+    }
+    if (dbFile) {
+      res.setHeader('Content-Type', dbFile.mimeType || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
+      res.send(Buffer.from(dbFile.data));
+    }
+  };
+
   // Admins have campus-wide oversight
   if (dbUser.role === 'ADMIN' || dbUser.role === 'SUPER_ADMIN') {
-    res.sendFile(filePath);
+    sendAuthorizedContent();
     return;
   }
 
@@ -195,7 +214,7 @@ export async function handleAuthorizedFileDownload(req: Request, res: Response):
       });
       return;
     }
-    res.sendFile(filePath);
+    sendAuthorizedContent();
     return;
   }
 
@@ -212,13 +231,13 @@ export async function handleAuthorizedFileDownload(req: Request, res: Response):
       });
       return;
     }
-    res.sendFile(filePath);
+    sendAuthorizedContent();
     return;
   }
 
   // For unattached files, verify that the requester is the original uploader (encoded in filename prefix)
-  if (safeFilename.startsWith(`u-${dbUser.id}-`)) {
-    res.sendFile(filePath);
+  if (safeFilename.startsWith(`u-${dbUser.id}-`) || (dbFile && dbFile.userId === dbUser.id)) {
+    sendAuthorizedContent();
     return;
   }
 

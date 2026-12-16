@@ -1,9 +1,9 @@
 services:
   # ----------------------------------------------------------------------------
-  # Backend Web Service (Node.js + Express + Prisma + Supabase PostgreSQL)
+  # Backend Web Service (Node.js + Express + Prisma + Neon PostgreSQL)
   # ----------------------------------------------------------------------------
   - type: web
-    name: ssce-hall-booking-portal
+    name: ssce-venues-portal
     env: node
     plan: free
     region: singapore
@@ -18,12 +18,8 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
-      - key: DIRECT_URL
-        sync: false
       - key: UPLOADS_DIR
         value: ./uploads
-      - key: ALLOW_PRODUCTION_SEED
-        value: "true"
       - key: CLIENT_URL
         sync: false
       - key: SMTP_HOST

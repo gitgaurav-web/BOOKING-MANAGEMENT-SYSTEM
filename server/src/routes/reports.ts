@@ -542,6 +542,10 @@ router.post('/purge-range', authenticate, requireRole('SUPER_ADMIN'), apiMutatio
             fs.unlinkSync(filePath);
             deletedFilesCount++;
           }
+          const dbDeleted = await prisma.uploadedFile.deleteMany({ where: { filename: cleanFilename } });
+          if (dbDeleted.count > 0 && !fs.existsSync(filePath)) {
+            deletedFilesCount += dbDeleted.count;
+          }
         } catch (fileErr) {
           console.error(`Failed to delete physical file for booking ${b.bookingId}:`, fileErr);
         }

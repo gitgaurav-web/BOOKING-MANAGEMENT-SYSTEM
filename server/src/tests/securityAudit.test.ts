@@ -278,3 +278,64 @@ test('Security Audit: CSV export sanitizes formula injection payloads and user A
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Security Audit: Persistent DB file upload stores magic-byte verified PDF and restricts download by ownership', async () => {
+  const facultyA = await prisma.user.findFirst({ where: { role: 'FACULTY' } });
+  const facultyB = await prisma.user.findFirst({ where: { role: 'FACULTY', id: { not: facultyA?.id } } });
+  if (!facultyA || !facultyB) return;
+
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const tokenA = jwt.sign(
+    { id: facultyA.id, email: facultyA.email, role: facultyA.role, name: facultyA.name },
+    getJwtSecret(),
+    { expiresIn: '1h' }
+  );
+  const tokenB = jwt.sign(
+    { id: facultyB.id, email: facultyB.email, role: facultyB.role, name: facultyB.name },
+    getJwtSecret(),
+    { expiresIn: '1h' }
+  );
+
+  const prevStorage = process.env.UPLOAD_STORAGE;
+  process.env.UPLOAD_STORAGE = 'db';
+  let uploadedFilename: string | null = null;
+
+  try {
+    const formData = new FormData();
+    const pdfBlob = new Blob(['%PDF-1.4\n1 0 obj\n<<>>\nendobj\n'], { type: 'application/pdf' });
+    formData.append('file', pdfBlob, 'permission-letter.pdf');
+
+    const uploadRes = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: formData,
+    });
+    assert.strictEqual(uploadRes.status, 200);
+    const uploaded = (await uploadRes.json()) as { url: string };
+    uploadedFilename = uploaded.url.split('/').pop() || null;
+    assert.ok(uploadedFilename);
+
+    // Owner can retrieve from DB
+    const resA = await fetch(`${baseUrl}${uploaded.url}`, {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.strictEqual(resA.status, 200);
+
+    // Different faculty cannot retrieve unattached DB file
+    const resB = await fetch(`${baseUrl}${uploaded.url}`, {
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    assert.strictEqual(resB.status, 403);
+  } finally {
+    if (prevStorage !== undefined) process.env.UPLOAD_STORAGE = prevStorage;
+    else delete process.env.UPLOAD_STORAGE;
+    if (uploadedFilename) {
+      await prisma.uploadedFile.deleteMany({ where: { filename: uploadedFilename } });
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
