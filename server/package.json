@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "npm --prefix ../client install && npm --prefix ../client install @rolldown/binding-linux-x64-gnu@1.2.12 lightningcss-linux-x64-gnu@1.32.0 --no-save && npm --prefix ../client run build && node scripts/sync-prisma-provider.js && prisma generate && tsc && node -e \"const fs=require('fs'); if(fs.existsSync('../client/dist')){fs.cpSync('../client/dist','dist/public',{recursive:true});}\"",
+    "build:only": "node scripts/sync-prisma-provider.js && prisma generate && tsc",
+    "build": "npm --prefix ../client install --include=dev --no-audit --no-fund && npm --prefix ../client install @rolldown/binding-linux-x64-gnu@1.2.12 lightningcss-linux-x64-gnu@1.32.0 --no-save --no-audit --no-fund && npm --prefix ../client run build && node scripts/sync-prisma-provider.js && prisma generate && tsc && node -e \"const fs=require('fs'); if(fs.existsSync('../client/dist')){fs.cpSync('../client/dist','dist/public',{recursive:true});}\"",
     "prisma:generate": "node scripts/sync-prisma-provider.js && prisma generate",
     "prisma:push": "node scripts/sync-prisma-provider.js && prisma db push --skip-generate",
     "prisma:migrate": "node scripts/sync-prisma-provider.js && prisma migrate deploy",
