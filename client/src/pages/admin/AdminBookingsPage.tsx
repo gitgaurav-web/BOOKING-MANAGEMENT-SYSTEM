@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { apiRequest, downloadCsvFile } from '../../services/api';
 import { Booking, Hall, Department } from '../../types';
 import { StatusBadge } from '../../components/StatusBadge';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   Layers,
   Search,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 
 export const AdminBookingsPage: React.FC = () => {
+  const { canApproveBookings, isCoo } = useAuth();
   const [searchParams] = useSearchParams();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [halls, setHalls] = useState<Hall[]>([]);
@@ -402,7 +404,15 @@ export const AdminBookingsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="py-3 px-3 text-center whitespace-nowrap">
-                        {isPast ? (
+                        {!canApproveBookings ? (
+                          <div
+                            title="Only IQAC (iqac@sairamce.edu.in) can approve, reject, or modify bookings."
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-semibold text-[11px] border border-slate-200 dark:border-slate-700/60 select-none"
+                          >
+                            <Lock className="w-3 h-3 text-slate-400" />
+                            <span>{isCoo ? 'View Only' : 'IQAC Only'}</span>
+                          </div>
+                        ) : isPast ? (
                           <div
                             title="This event date has passed. Historical records are permanently locked and cannot be modified."
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-400 dark:text-slate-500 font-semibold text-xs border border-slate-200 dark:border-slate-700/60 cursor-not-allowed select-none shadow-2xs"

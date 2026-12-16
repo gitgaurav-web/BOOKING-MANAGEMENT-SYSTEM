@@ -12,6 +12,8 @@ interface AuthContextType {
   logout: () => void;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  isCoo: boolean;
+  canApproveBookings: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -78,11 +80,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
-  const isAdmin = !!user && (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN');
+  const isCoo = !!user && user.role === 'COO';
   const isSuperAdmin = !!user && user.role === 'SUPER_ADMIN';
+  const canApproveBookings = !!user && user.role === 'SUPER_ADMIN' && user.email?.toLowerCase() === 'iqac@sairamce.edu.in';
+  const isAdmin = !!user && (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'COO');
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, loginDemo, register, logout, isAdmin, isSuperAdmin }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, loginDemo, register, logout, isAdmin, isSuperAdmin, isCoo, canApproveBookings }}>
       {children}
     </AuthContext.Provider>
   );

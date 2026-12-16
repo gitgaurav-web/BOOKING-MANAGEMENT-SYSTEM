@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   Building2,
   Calendar,
@@ -28,6 +29,7 @@ import {
 } from 'recharts';
 
 export const AdminDashboardPage: React.FC = () => {
+  const { canApproveBookings, isCoo } = useAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -79,13 +81,23 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/admin/pending"
-            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Review Pending ({metrics.pendingBookings})</span>
-          </Link>
+          {canApproveBookings ? (
+            <Link
+              to="/admin/pending"
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Review Pending ({metrics.pendingBookings})</span>
+            </Link>
+          ) : (
+            <Link
+              to="/admin/bookings"
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{isCoo ? 'View Bookings & PDFs' : 'View Bookings'}</span>
+            </Link>
+          )}
           <Link
             to="/book"
             className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"

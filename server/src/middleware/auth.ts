@@ -58,6 +58,32 @@ export const requireRole = (...roles: string[]) => {
   };
 };
 
+export const IQAC_APPROVER_EMAIL = 'iqac@sairamce.edu.in';
+
+export function isIqacApprover(user?: { email?: string; role?: string } | null): boolean {
+  return Boolean(
+    user &&
+      user.role === 'SUPER_ADMIN' &&
+      user.email?.trim().toLowerCase() === IQAC_APPROVER_EMAIL
+  );
+}
+
+export const requireIqacApprover = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  if (!req.user) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+
+  if (!isIqacApprover(req.user)) {
+    res.status(403).json({
+      error: 'Access denied. Only IQAC Cell (iqac@sairamce.edu.in) is authorized to approve, reject, or modify hall booking requests.',
+    });
+    return;
+  }
+
+  next();
+};
+
 export const optionalAuth = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;

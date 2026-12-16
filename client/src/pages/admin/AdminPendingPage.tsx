@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { Booking } from '../../types';
 import { StatusBadge } from '../../components/StatusBadge';
 import {
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export const AdminPendingPage: React.FC = () => {
+  const { canApproveBookings } = useAuth();
   const [pendingBookings, setPendingBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -211,6 +213,15 @@ export const AdminPendingPage: React.FC = () => {
                   const todayIso = new Date().toLocaleDateString('en-CA');
                   const effectiveEnd = b.endDate && b.endDate >= b.bookingDate ? b.endDate : b.bookingDate;
                   const isPast = effectiveEnd < todayIso;
+
+                  if (!canApproveBookings) {
+                    return (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold text-xs border border-slate-200 dark:border-slate-700">
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>IQAC Approval Only</span>
+                      </div>
+                    );
+                  }
 
                   if (isPast) {
                     return (

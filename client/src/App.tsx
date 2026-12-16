@@ -121,24 +121,24 @@ export function App() {
                     <Route
                       path="/admin"
                       element={
-                        <ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}>
+                        <ProtectedRoute allowedRoles={['COO', 'ADMIN', 'SUPER_ADMIN']}>
                           <AdminLayout />
                         </ProtectedRoute>
                       }
                     >
                       <Route index element={<AdminDashboardPage />} />
                       <Route path="bookings" element={<AdminBookingsPage />} />
-                      <Route path="pending" element={<AdminPendingPage />} />
+                      <Route path="pending" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']}><AdminPendingPage /></ProtectedRoute>} />
                       <Route path="calendar" element={<CalendarPage />} />
-                      <Route path="halls" element={<AdminHallsPage />} />
-                      <Route path="blocked-dates" element={<AdminBlockedDatesPage />} />
-                      <Route path="maintenance" element={<AdminMaintenancePage />} />
-                      <Route path="holidays" element={<AdminHolidaysPage />} />
-                      <Route path="users" element={<AdminUsersPage />} />
-                      <Route path="departments" element={<AdminDepartmentsPage />} />
+                      <Route path="halls" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminHallsPage /></ProtectedRoute>} />
+                      <Route path="blocked-dates" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminBlockedDatesPage /></ProtectedRoute>} />
+                      <Route path="maintenance" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminMaintenancePage /></ProtectedRoute>} />
+                      <Route path="holidays" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminHolidaysPage /></ProtectedRoute>} />
+                      <Route path="users" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminUsersPage /></ProtectedRoute>} />
+                      <Route path="departments" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminDepartmentsPage /></ProtectedRoute>} />
                       <Route path="reports" element={<AdminReportsPage />} />
                       <Route path="logs" element={<AdminLogsPage />} />
-                      <Route path="settings" element={<AdminSettingsPage />} />
+                      <Route path="settings" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminSettingsPage /></ProtectedRoute>} />
                     </Route>
 
                     {/* Fallback */}

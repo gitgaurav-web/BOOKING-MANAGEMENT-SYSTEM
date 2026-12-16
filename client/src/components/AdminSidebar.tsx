@@ -16,29 +16,31 @@ import {
   Settings,
   Bell,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 
 export const AdminSidebar: React.FC = () => {
+  const { user, isCoo, canApproveBookings } = useAuth();
   const links = [
-    { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, exact: true },
-    { label: 'Booking Management', path: '/admin/bookings', icon: Layers },
-    { label: 'Pending Requests', path: '/admin/pending', icon: Clock },
-    { label: 'Calendar Desk', path: '/admin/calendar', icon: Calendar },
-    { label: 'Hall Management', path: '/admin/halls', icon: Building2 },
-    { label: 'Blocked Dates', path: '/admin/blocked-dates', icon: Ban },
-    { label: 'Maintenance', path: '/admin/maintenance', icon: Wrench },
-    { label: 'Holidays', path: '/admin/holidays', icon: CalendarDays },
-    { label: 'Users & Roles', path: '/admin/users', icon: Users },
-    { label: 'Departments', path: '/admin/departments', icon: Building },
-    { label: 'Reports & Export', path: '/admin/reports', icon: BarChart3 },
-    { label: 'Activity Logs', path: '/admin/logs', icon: ScrollText },
-    { label: 'System Settings', path: '/admin/settings', icon: Settings },
-  ];
+    { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, exact: true, visible: true },
+    { label: isCoo ? 'Bookings Ledger (View)' : 'Booking Management', path: '/admin/bookings', icon: Layers, visible: true },
+    { label: 'Pending Requests', path: '/admin/pending', icon: Clock, visible: canApproveBookings },
+    { label: 'Calendar Desk', path: '/admin/calendar', icon: Calendar, visible: true },
+    { label: 'Hall Management', path: '/admin/halls', icon: Building2, visible: !isCoo },
+    { label: 'Blocked Dates', path: '/admin/blocked-dates', icon: Ban, visible: !isCoo },
+    { label: 'Maintenance', path: '/admin/maintenance', icon: Wrench, visible: !isCoo },
+    { label: 'Holidays', path: '/admin/holidays', icon: CalendarDays, visible: !isCoo },
+    { label: 'Users & Roles', path: '/admin/users', icon: Users, visible: !isCoo },
+    { label: 'Departments', path: '/admin/departments', icon: Building, visible: !isCoo },
+    { label: 'Reports & Export', path: '/admin/reports', icon: BarChart3, visible: true },
+    { label: 'Activity Logs', path: '/admin/logs', icon: ScrollText, visible: true },
+    { label: 'System Settings', path: '/admin/settings', icon: Settings, visible: !isCoo && user?.role === 'SUPER_ADMIN' },
+  ].filter((l) => l.visible);
 
   return (
     <aside className="w-full md:w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shrink-0 p-4 space-y-1">
       <div className="px-3 py-2 mb-2">
         <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-          Admin Control Center
+          {isCoo ? 'Executive Oversight Desk' : 'Admin Control Center'}
         </span>
       </div>
 

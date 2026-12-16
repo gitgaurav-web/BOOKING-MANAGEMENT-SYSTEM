@@ -329,6 +329,8 @@ export const AdminUsersPage: React.FC = () => {
     switch (role) {
       case 'SUPER_ADMIN':
         return 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800';
+      case 'COO':
+        return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
       case 'ADMIN':
         return 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800';
       case 'FACULTY':
@@ -424,7 +426,9 @@ export const AdminUsersPage: React.FC = () => {
                   {selectedRole === 'ALL'
                     ? 'All Roles'
                     : selectedRole === 'SUPER_ADMIN'
-                    ? 'Super Admin'
+                    ? 'Super Admin (IQAC)'
+                    : selectedRole === 'COO'
+                    ? 'COO (Read-Only + Book)'
                     : selectedRole === 'ADMIN'
                     ? 'Admin'
                     : selectedRole === 'FACULTY'
@@ -442,7 +446,8 @@ export const AdminUsersPage: React.FC = () => {
                     </div>
                     {[
                       { label: 'All Roles', value: 'ALL' },
-                      { label: 'Super Admin', value: 'SUPER_ADMIN' },
+                      { label: 'Super Admin (IQAC)', value: 'SUPER_ADMIN' },
+                      { label: 'COO (Executive View + Book)', value: 'COO' },
                       { label: 'Admin', value: 'ADMIN' },
                       { label: 'Faculty', value: 'FACULTY' },
                       { label: 'User', value: 'USER' },
@@ -753,8 +758,9 @@ export const AdminUsersPage: React.FC = () => {
                                     Set Role Privilege
                                   </div>
                                   {[
-                                    { role: 'SUPER_ADMIN', badge: 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300', desc: 'Full control & settings' },
-                                    { role: 'ADMIN', badge: 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300', desc: 'Approve & manage halls' },
+                                    { role: 'SUPER_ADMIN', badge: 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300', desc: 'IQAC exclusive approval & control' },
+                                    { role: 'COO', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300', desc: 'View all, download & book' },
+                                    { role: 'ADMIN', badge: 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300', desc: 'Manage halls & view reports' },
                                     { role: 'FACULTY', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300', desc: 'Request booking for events' },
                                     { role: 'USER', badge: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200', desc: 'Standard viewing access' },
                                   ].map((r) => (
@@ -1080,8 +1086,9 @@ export const AdminUsersPage: React.FC = () => {
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
                   >
                     <option value="FACULTY" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">FACULTY (Request Bookings)</option>
-                    <option value="ADMIN" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">ADMIN (Approve Bookings)</option>
-                    <option value="SUPER_ADMIN" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SUPER_ADMIN (Full Control)</option>
+                    <option value="COO" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">COO (View All, Download & Book)</option>
+                    <option value="ADMIN" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">ADMIN (Manage Halls & View Reports)</option>
+                    <option value="SUPER_ADMIN" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SUPER_ADMIN (IQAC Approval & Full Control)</option>
                     <option value="USER" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">USER (Student / Staff)</option>
                   </select>
                 </div>
@@ -1219,8 +1226,9 @@ export const AdminUsersPage: React.FC = () => {
                   >
                     <option value="USER">USER (Student / Staff)</option>
                     <option value="FACULTY">FACULTY (Request Bookings)</option>
-                    <option value="ADMIN">ADMIN (Approve Bookings)</option>
-                    <option value="SUPER_ADMIN">SUPER_ADMIN (Full Control)</option>
+                    <option value="COO">COO (View All, Download & Book)</option>
+                    <option value="ADMIN">ADMIN (Manage Halls & View Reports)</option>
+                    <option value="SUPER_ADMIN">SUPER_ADMIN (IQAC Approval & Full Control)</option>
                   </select>
                 </div>
 

@@ -341,10 +341,14 @@ export const BookingRequestPage: React.FC = () => {
       errors.contactNumber = 'Please provide a valid contact number (8 to 15 digits).';
     }
 
-    if (!email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    const allowedDomain = (settings.allowedEmailDomain || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '') || 'sairamce.edu.in';
+    if (!cleanEmail) {
       errors.email = 'Official email address is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       errors.email = 'Please provide a valid institutional email address.';
+    } else if (!cleanEmail.endsWith(`@${allowedDomain}`)) {
+      errors.email = `Access Denied: Must be an official @${allowedDomain} email (personal @gmail.com addresses are blocked).`;
     }
 
     if (!acceptedTerms) {

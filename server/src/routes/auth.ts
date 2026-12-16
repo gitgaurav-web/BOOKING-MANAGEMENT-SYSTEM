@@ -136,13 +136,12 @@ router.post('/login', authRateLimiter, async (req: Request, res: Response): Prom
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // Strict Institutional Domain Verification (Strictly @sairamce.edu.in only)
+    // Strict Institutional Domain Verification (Strictly @sairamce.edu.in only - no @gmail.com or external domains)
     const domainSetting = await prisma.systemSetting.findUnique({ where: { key: 'allowedEmailDomain' } });
-    const allowedDomain = (domainSetting?.value || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '');
-    const isDevDemoAccount = process.env.NODE_ENV !== 'production' && ['admin@college.edu', 'faculty@college.edu'].includes(cleanEmail);
-    if (!cleanEmail.endsWith(`@${allowedDomain}`) && !isDevDemoAccount) {
+    const allowedDomain = (domainSetting?.value || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '') || 'sairamce.edu.in';
+    if (!cleanEmail.endsWith(`@${allowedDomain}`)) {
       res.status(403).json({
-        error: `Access Denied: Only official @${allowedDomain} institutional email accounts are authorized to access this portal.`,
+        error: `Access Denied: Only official @${allowedDomain} institutional email accounts are authorized. Personal emails (such as @gmail.com) cannot access this portal.`,
       });
       return;
     }
@@ -365,9 +364,9 @@ router.post('/google', authRateLimiter, async (req: Request, res: Response): Pro
 
     if (!user) {
       // SECURITY GUARD: Never auto-elevate role based on email string!
-      // New SSO registrations are assigned standard FACULTY or USER role.
-      // Admin / Super Admin roles must be explicitly granted by an existing Super Admin or pre-seeded.
-      const assignedRole = matchedDepartmentId ? 'FACULTY' : 'USER';
+      // All verified @sairamce.edu.in Google SSO accounts get FACULTY role so they can submit booking requests.
+      // Only IQAC (SUPER_ADMIN) holds approval authority; Admin/COO roles are assigned explicitly.
+      const assignedRole = 'FACULTY';
       const dummyPasswordHash = await bcrypt.hash(`SSO-${Date.now()}-${Math.random()}`, 10);
       user = await prisma.user.create({
         data: {
@@ -446,8 +445,6 @@ router.post('/demo-login', authRateLimiter, async (req: Request, res: Response):
       'hod.cse@sairamce.edu.in',
       'aiml.hod@sairamce.edu.in',
       'faculty.ece@sairamce.edu.in',
-      'admin@college.edu',
-      'faculty@college.edu',
     ];
 
     if (!ALLOWED_DEMO_EMAILS.includes(cleanEmail)) {

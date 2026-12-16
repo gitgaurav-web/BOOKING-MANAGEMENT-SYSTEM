@@ -194,8 +194,8 @@ export async function handleAuthorizedFileDownload(req: Request, res: Response):
     }
   };
 
-  // Admins have campus-wide oversight
-  if (dbUser.role === 'ADMIN' || dbUser.role === 'SUPER_ADMIN') {
+  // COO, Admins & Super Admin have campus-wide read/download oversight
+  if (dbUser.role === 'COO' || dbUser.role === 'ADMIN' || dbUser.role === 'SUPER_ADMIN') {
     sendAuthorizedContent();
     return;
   }

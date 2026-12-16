@@ -27,7 +27,7 @@ function formatBytes(bytes: number, decimals = 2): string {
 }
 
 // GET /api/reports/summary
-router.get('/summary', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/summary', authenticate, requireRole('COO', 'ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const today = getLocalIsoDate();
 
@@ -171,7 +171,7 @@ router.get('/summary', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), async 
 });
 
 // GET /api/reports/export-csv
-router.get('/export-csv', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/export-csv', authenticate, requireRole('COO', 'ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const bookings = await prisma.booking.findMany({
       include: { hall: true, department: true },

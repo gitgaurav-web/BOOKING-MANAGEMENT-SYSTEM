@@ -258,6 +258,21 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
       updates.allowedEmailDomain = domStr;
     }
 
+    // 2.3 Strictly enforce @sairamce.edu.in for institutional notification/contact emails
+    const emailDomainToCheck = (updates.allowedEmailDomain || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '') || 'sairamce.edu.in';
+    for (const emailKey of ['contactEmail', 'iqacNotificationEmail', 'storeNotificationEmail'] as const) {
+      if (updates[emailKey] !== undefined && String(updates[emailKey]).trim()) {
+        const cleanVal = String(updates[emailKey]).trim().toLowerCase();
+        if (!cleanVal.endsWith(`@${emailDomainToCheck}`)) {
+          res.status(400).json({
+            error: `${emailKey} must be an official @${emailDomainToCheck} email address. Personal emails like @gmail.com are not allowed.`,
+          });
+          return;
+        }
+        updates[emailKey] = cleanVal;
+      }
+    }
+
     // 3. Validate notice day numerical ranges strictly (reject non-digits like '2abc')
     if (updates.minAdvanceNoticeDays !== undefined) {
       const minStr = String(updates.minAdvanceNoticeDays).trim();
@@ -321,8 +336,8 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
   }
 });
 
-// GET /api/settings/email-status - Check SMTP live delivery readiness (Admin / Super Admin only)
-router.get('/email-status', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), (_req: AuthRequest, res: Response): void => {
+// GET /api/settings/email-status - Check SMTP live delivery readiness (COO, Admin / Super Admin)
+router.get('/email-status', authenticate, requireRole('COO', 'ADMIN', 'SUPER_ADMIN'), (_req: AuthRequest, res: Response): void => {
   res.json(getSmtpDiagnostics());
 });
 
@@ -330,8 +345,8 @@ router.get('/email-status', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), (
 router.post('/test-email', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const requestedTo = typeof req.body?.to === 'string' && req.body.to.trim() ? req.body.to.trim().toLowerCase() : req.user!.email;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestedTo)) {
-      res.status(400).json({ error: 'Please provide a valid recipient email address.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestedTo) || !requestedTo.endsWith('@sairamce.edu.in')) {
+      res.status(400).json({ error: 'Test email recipient must be an official @sairamce.edu.in email address.' });
       return;
     }
 

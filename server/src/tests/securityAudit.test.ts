@@ -300,3 +300,147 @@ test('Security Audit: Persistent DB file upload stores magic-byte verified PDF a
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Security Audit: Only IQAC approves bookings, COO has read-only + download + book access, and @gmail.com is strictly blocked', async () => {
+  const iqacUser = await prisma.user.findUnique({ where: { email: 'iqac@sairamce.edu.in' } });
+  const estateAdmin = await prisma.user.findUnique({ where: { email: 'estate.admin@sairamce.edu.in' } });
+  const cooUser = await prisma.user.findUnique({ where: { email: 'coo@sairamce.edu.in' } });
+  const hall = await prisma.hall.findFirst({ where: { status: 'ACTIVE' } });
+  if (!iqacUser || !estateAdmin || !cooUser || !hall) return;
+
+  // Ensure local DB reflects COO role for test consistency (matches initDb production migration)
+  const prevCooRole = cooUser.role;
+  if (cooUser.role !== 'COO') {
+    await prisma.user.update({ where: { id: cooUser.id }, data: { role: 'COO' } });
+  }
+
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const iqacToken = jwt.sign(
+    { id: iqacUser.id, email: iqacUser.email, role: 'SUPER_ADMIN', name: iqacUser.name },
+    getJwtSecret(),
+    { expiresIn: '1h' }
+  );
+  const adminToken = jwt.sign(
+    { id: estateAdmin.id, email: estateAdmin.email, role: 'ADMIN', name: estateAdmin.name },
+    getJwtSecret(),
+    { expiresIn: '1h' }
+  );
+  const cooToken = jwt.sign(
+    { id: cooUser.id, email: cooUser.email, role: 'COO', name: cooUser.name },
+    getJwtSecret(),
+    { expiresIn: '1h' }
+  );
+
+  let createdBookingId: string | null = null;
+
+  try {
+    // 1. Strict @sairamce.edu.in enforcement (@gmail.com blocked on login, register, and booking email)
+    const gmailLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'someone@gmail.com', password: 'Password123' }),
+    });
+    assert.strictEqual(gmailLogin.status, 403);
+
+    const gmailReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Test User', email: 'someone@gmail.com', password: 'Password123' }),
+    });
+    assert.strictEqual(gmailReg.status, 400);
+
+    const gmailBooking = await fetch(`${baseUrl}/api/bookings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cooToken}` },
+      body: JSON.stringify({
+        hallId: hall.id,
+        eventName: 'Gmail Block Check',
+        purpose: 'Testing strict domain rule on booking email',
+        bookingDate: getFutureDate(45),
+        bookingType: 'FULL_DAY',
+        startTime: '09:00',
+        endTime: '17:00',
+        participantCount: 25,
+        contactNumber: '9876543210',
+        email: 'personal@gmail.com',
+      }),
+    });
+    assert.strictEqual(gmailBooking.status, 400);
+
+    // 2. COO can read summary/CSV/bookings/logs AND submit a booking (always PENDING, never auto-approved)
+    const [cooSummary, cooCsv, cooLogs] = await Promise.all([
+      fetch(`${baseUrl}/api/reports/summary`, { headers: { Authorization: `Bearer ${cooToken}` } }),
+      fetch(`${baseUrl}/api/reports/export-csv`, { headers: { Authorization: `Bearer ${cooToken}` } }),
+      fetch(`${baseUrl}/api/activity-logs`, { headers: { Authorization: `Bearer ${cooToken}` } }),
+    ]);
+    assert.strictEqual(cooSummary.status, 200);
+    assert.strictEqual(cooCsv.status, 200);
+    assert.strictEqual(cooLogs.status, 200);
+
+    const cooBookRes = await fetch(`${baseUrl}/api/bookings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cooToken}` },
+      body: JSON.stringify({
+        hallId: hall.id,
+        eventName: 'Executive Review Briefing',
+        purpose: 'Academic quality review meeting',
+        bookingDate: getFutureDate(46),
+        bookingType: 'FULL_DAY',
+        startTime: '09:00',
+        endTime: '17:00',
+        participantCount: 40,
+        contactNumber: '9876543210',
+        email: 'coo@sairamce.edu.in',
+        autoApprove: true,
+      }),
+    });
+    assert.strictEqual(cooBookRes.status, 201);
+    const createdBooking = (await cooBookRes.json()) as any;
+    createdBookingId = createdBooking.id;
+    assert.strictEqual(createdBooking.status, 'PENDING');
+
+    // 3. COO cannot approve/reject bookings or mutate settings/halls; ADMIN also cannot approve bookings
+    const cooApprove = await fetch(`${baseUrl}/api/bookings/${createdBookingId}/approve`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cooToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.strictEqual(cooApprove.status, 403);
+
+    const cooSettingsMutate = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cooToken}` },
+      body: JSON.stringify({ siteName: 'Unauthorized' }),
+    });
+    assert.strictEqual(cooSettingsMutate.status, 403);
+
+    const adminApprove = await fetch(`${baseUrl}/api/bookings/${createdBookingId}/approve`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.strictEqual(adminApprove.status, 403);
+
+    // 4. ONLY IQAC (iqac@sairamce.edu.in) can approve
+    const iqacApprove = await fetch(`${baseUrl}/api/bookings/${createdBookingId}/approve`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iqacToken}` },
+      body: JSON.stringify({ adminNotes: 'Approved by IQAC' }),
+    });
+    assert.strictEqual(iqacApprove.status, 200);
+    const approvedData = (await iqacApprove.json()) as any;
+    assert.strictEqual(approvedData.status, 'APPROVED');
+  } finally {
+    if (createdBookingId) {
+      await prisma.booking.delete({ where: { id: createdBookingId } });
+    }
+    if (prevCooRole !== 'COO') {
+      await prisma.user.update({ where: { id: cooUser.id }, data: { role: prevCooRole } });
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

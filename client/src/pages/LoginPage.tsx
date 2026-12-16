@@ -187,11 +187,10 @@ export const LoginPage: React.FC = () => {
     setError(null);
 
     const cleanEmail = email.trim().toLowerCase();
-    const allowedDomain = (settings.allowedEmailDomain || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '');
-    const isSystemAdmin = ['iqac@sairamce.edu.in', 'coo@sairamce.edu.in'].includes(cleanEmail);
+    const allowedDomain = (settings.allowedEmailDomain || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '') || 'sairamce.edu.in';
 
-    if (allowedDomain && !cleanEmail.endsWith(`@${allowedDomain}`) && !isSystemAdmin) {
-      setError(`Access Restricted: Only official accounts ending with @${allowedDomain} are permitted.`);
+    if (!cleanEmail.endsWith(`@${allowedDomain}`)) {
+      setError(`Access Denied: Only official @${allowedDomain} institutional accounts can sign in. Personal emails (like @gmail.com) are not allowed.`);
       return;
     }
 

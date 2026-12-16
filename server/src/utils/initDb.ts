@@ -63,7 +63,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         email: 'coo@sairamce.edu.in',
         passwordHash: superPasswordHash,
         phone: '+91 98765 00010',
-        role: 'SUPER_ADMIN',
+        role: 'COO',
         departmentId: null,
       },
       {
@@ -119,7 +119,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
     for (const acc of officialAccounts) {
       await prisma.user.upsert({
         where: { email: acc.email },
-        update: {},
+        update: acc.email === 'coo@sairamce.edu.in' ? { role: 'COO' } : acc.email === 'iqac@sairamce.edu.in' ? { role: 'SUPER_ADMIN' } : {},
         create: {
           name: acc.name,
           email: acc.email,

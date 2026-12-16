@@ -6,7 +6,8 @@ import { logActivity } from '../utils/helpers';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
-const VALID_ROLES = new Set(['USER', 'FACULTY', 'ADMIN', 'SUPER_ADMIN']);
+const VALID_ROLES = new Set(['USER', 'FACULTY', 'COO', 'ADMIN', 'SUPER_ADMIN']);
+const IQAC_APPROVER_EMAIL = 'iqac@sairamce.edu.in';
 const VALID_STATUSES = new Set(['ACTIVE', 'INACTIVE']);
 
 // Departments: List all
@@ -125,8 +126,8 @@ router.delete('/departments/:id', authenticate, requireRole('ADMIN', 'SUPER_ADMI
   }
 });
 
-// Users: List all (Admin only)
-router.get('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
+// Users: List all (COO read-only, Admin & Super Admin)
+router.get('/', authenticate, requireRole('COO', 'ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const users = await prisma.user.findMany({
       select: {
@@ -161,7 +162,12 @@ router.put('/:id', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimi
     }
 
     if (role !== undefined && !VALID_ROLES.has(String(role))) {
-      res.status(400).json({ error: 'Invalid role. Allowed roles: USER, FACULTY, ADMIN, SUPER_ADMIN.' });
+      res.status(400).json({ error: 'Invalid role. Allowed roles: USER, FACULTY, COO, ADMIN, SUPER_ADMIN.' });
+      return;
+    }
+
+    if (role === 'SUPER_ADMIN' && targetUser.email.toLowerCase() !== IQAC_APPROVER_EMAIL) {
+      res.status(403).json({ error: `Only ${IQAC_APPROVER_EMAIL} is permitted to hold the SUPER_ADMIN approval role.` });
       return;
     }
 
@@ -293,6 +299,11 @@ router.post('/', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimite
     const assignedRole = role ? String(role) : 'FACULTY';
     if (!VALID_ROLES.has(assignedRole)) {
       res.status(400).json({ error: 'Invalid role specified.' });
+      return;
+    }
+
+    if (assignedRole === 'SUPER_ADMIN' && cleanEmail !== IQAC_APPROVER_EMAIL) {
+      res.status(403).json({ error: `Only ${IQAC_APPROVER_EMAIL} is permitted to hold the SUPER_ADMIN approval role.` });
       return;
     }
 

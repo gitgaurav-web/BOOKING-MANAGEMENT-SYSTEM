@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { Prisma, PrismaClient } from '@prisma/client';
 import crypto from 'crypto';
 import { prisma } from '../prisma';
-import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { authenticate, requireRole, requireIqacApprover, isIqacApprover, AuthRequest } from '../middleware/auth';
 import { logActivity, createNotification } from '../utils/helpers';
 import { isValidStrictIsoDate, getLocalIsoDate, getLocalTime, isValidStrictTime } from '../utils/dateValidation';
 import { sendBookingNotificationEmail } from '../utils/emailService';
@@ -107,8 +107,8 @@ export function isBookingDatePast(bookingDate: string, endDate?: string | null):
 // Create Booking Request
 router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    // Authorization Guard: Only verified faculty members and administrators can reserve halls
-    const isAuthorizedBooker = ['FACULTY', 'ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
+    // Authorization Guard: Verified faculty, COO, and campus administrators can submit hall reservations
+    const isAuthorizedBooker = ['FACULTY', 'COO', 'ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
     if (!isAuthorizedBooker) {
       res.status(403).json({
         error: 'Only verified faculty members and campus administrators are authorized to submit seminar hall reservations.',
@@ -160,8 +160,18 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(String(email).trim())) {
+    const cleanContactEmail = String(email).trim().toLowerCase();
+    if (!emailRegex.test(cleanContactEmail)) {
       res.status(400).json({ error: 'Invalid contact email format.' });
+      return;
+    }
+
+    const domainRow = await prisma.systemSetting.findUnique({ where: { key: 'allowedEmailDomain' } });
+    const bookingAllowedDomain = (domainRow?.value || 'sairamce.edu.in').trim().toLowerCase().replace(/^@/, '') || 'sairamce.edu.in';
+    if (!cleanContactEmail.endsWith(`@${bookingAllowedDomain}`)) {
+      res.status(400).json({
+        error: `Access Denied: Coordinator email must belong to @${bookingAllowedDomain}. Personal emails such as @gmail.com are strictly not permitted.`,
+      });
       return;
     }
 
@@ -276,7 +286,8 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
     const minNotice = parseInt(settingsMap.minAdvanceNoticeDays || '0', 10);
     const maxNotice = parseInt(settingsMap.maxAdvanceNoticeDays || '365', 10);
 
-    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
+    const isIqac = isIqacApprover(req.user);
+    const isAdmin = ['COO', 'ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
 
     if (!isAdmin) {
       if (minNotice > 0 && diffDays < minNotice) {
@@ -329,12 +340,10 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
       }
     }
 
-    // Policy for admin approval:
-    // User requested that when faculty (or anyone) books, it MUST show as PENDING everywhere
-    // until Super Admin accepts/approves it. Only then does it change to BOOKED/APPROVED.
+    // Approval Policy: Only IQAC (iqac@sairamce.edu.in) can auto-approve; Faculty, COO & Estate Admin enter PENDING review
     const allowHolidays = settingsMap.allowHolidayBookings === 'true';
     const requireApproval = settingsMap.requireAdminApproval !== 'false';
-    const isExplicitAutoApprove = req.body.autoApprove === true && isAdmin;
+    const isExplicitAutoApprove = req.body.autoApprove === true && isIqac;
     const initialStatus = (isExplicitAutoApprove || !requireApproval) ? 'APPROVED' : 'PENDING';
 
     // Atomic transaction to avoid race conditions during concurrent bookings
@@ -515,9 +524,9 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
     res.status(201).json({
       ...booking,
       specialRequirements: JSON.parse(booking.specialRequirements || '[]'),
-      message: isAdmin 
+      message: isIqac
         ? 'Booking created and confirmed successfully.'
-        : 'Booking request submitted successfully. Waiting for admin approval.',
+        : 'Booking request submitted successfully. Waiting for IQAC approval.',
     });
   } catch (error: any) {
     if (error.message && error.message.startsWith('CONFLICT:')) {
@@ -621,7 +630,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
       search?: string;
     };
 
-    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
+    const isAdmin = ['COO', 'ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
 
     // Filter conditions
     const whereClause: any = {};
@@ -730,7 +739,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promis
       return;
     }
 
-    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
+    const isAdmin = ['COO', 'ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
     const isOwner = booking.userId === req.user!.id;
     if (!isAdmin && !isOwner && booking.status !== 'APPROVED') {
       res.status(403).json({ error: 'Unauthorized to view this booking.' });
@@ -754,8 +763,8 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promis
   }
 });
 
-// Admin: Approve Booking
-router.patch('/:id/approve', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+// IQAC Only: Approve Booking
+router.patch('/:id/approve', authenticate, requireIqacApprover, apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { adminNotes } = req.body;
@@ -864,8 +873,8 @@ router.patch('/:id/approve', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), 
   }
 });
 
-// Admin: Reject Booking
-router.patch('/:id/reject', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+// IQAC Only: Reject Booking
+router.patch('/:id/reject', authenticate, requireIqacApprover, apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { rejectionReason, adminNotes } = req.body;
@@ -963,9 +972,9 @@ router.patch('/:id/cancel', authenticate, apiMutationRateLimiter, async (req: Au
       return;
     }
 
-    const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role);
-    if (!isAdmin && existing.userId !== req.user!.id) {
-      res.status(403).json({ error: 'Unauthorized to cancel this booking.' });
+    const isIqac = isIqacApprover(req.user);
+    if (!isIqac && existing.userId !== req.user!.id) {
+      res.status(403).json({ error: 'Unauthorized to cancel this booking. Only the requester or IQAC can cancel.' });
       return;
     }
 
@@ -986,7 +995,7 @@ router.patch('/:id/cancel', authenticate, apiMutationRateLimiter, async (req: Au
       `Booking ${existing.bookingId} for ${existing.hall.name} was cancelled by ${req.user!.name}.`
     );
 
-    if (isAdmin && existing.userId !== req.user!.id) {
+    if (isIqac && existing.userId !== req.user!.id) {
       await createNotification(
         existing.userId,
         'Booking Cancelled',
@@ -1034,8 +1043,8 @@ router.patch('/:id/cancel', authenticate, apiMutationRateLimiter, async (req: Au
   }
 });
 
-// Admin / Super Admin: Revert Booking back to Pending Review
-router.patch('/:id/pending', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+// IQAC Only: Revert Booking back to Pending Review
+router.patch('/:id/pending', authenticate, requireIqacApprover, apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { adminNotes } = req.body;
@@ -1125,8 +1134,8 @@ router.patch('/:id/pending', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), 
   }
 });
 
-// Admin: Update Admin Notice / Notes for Faculty
-router.patch('/:id/notes', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+// IQAC Only: Update Admin Notice / Notes for Faculty
+router.patch('/:id/notes', authenticate, requireIqacApprover, apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { adminNotes } = req.body;
@@ -1177,8 +1186,8 @@ router.patch('/:id/notes', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), ap
   }
 });
 
-// Admin: Edit Booking details
-router.put('/:id', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+// IQAC Only: Edit Booking details
+router.put('/:id', authenticate, requireIqacApprover, apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const {
@@ -1342,8 +1351,8 @@ router.put('/:id', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutatio
   }
 });
 
-// Admin: Delete Booking permanently
-router.delete('/:id', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response): Promise<void> => {
+// IQAC Only: Delete Booking permanently
+router.delete('/:id', authenticate, requireIqacApprover, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const existing = await prisma.booking.findUnique({ where: { id } });
