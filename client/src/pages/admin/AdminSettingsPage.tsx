@@ -49,10 +49,44 @@ export const AdminSettingsPage: React.FC = () => {
   const [editingGuidelineIndex, setEditingGuidelineIndex] = useState<number | null>(null);
   const [editingGuidelineValue, setEditingGuidelineValue] = useState('');
   const [showEmailPreview, setShowEmailPreview] = useState(true);
+  const [emailStatus, setEmailStatus] = useState<{
+    configured: boolean;
+    mode: 'SMTP' | 'SIMULATED';
+    host: string | null;
+    port: number;
+    sender: string;
+  } | null>(null);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     loadSettings();
+    apiRequest<any>('/settings/email-status')
+      .then((res) => setEmailStatus(res))
+      .catch(() => {});
   }, []);
+
+  const handleTestSmtpEmail = async () => {
+    try {
+      setTestingEmail(true);
+      setTestEmailResult(null);
+      const res = await apiRequest<{ sent: boolean; mode: string; message?: string; error?: string }>('/settings/test-email', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setTestEmailResult({
+        ok: Boolean(res.sent),
+        text: res.message || res.error || 'Verification completed.',
+      });
+    } catch (err: any) {
+      setTestEmailResult({
+        ok: false,
+        text: err.message || 'SMTP test failed.',
+      });
+    } finally {
+      setTestingEmail(false);
+    }
+  };
 
   const loadSettings = async () => {
     try {
@@ -835,6 +869,47 @@ export const AdminSettingsPage: React.FC = () => {
               <span>
                 <strong>Read-Only Access:</strong> Only the <strong>Super Admin (IQAC)</strong> has authorization to modify outbound email templates and content.
               </span>
+            </div>
+          )}
+
+          {/* Live SMTP Delivery Diagnostics */}
+          {emailStatus && (
+            <div
+              className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                emailStatus.configured
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="font-bold flex items-center gap-2">
+                  <span>
+                    {emailStatus.configured
+                      ? `Live SMTP Active (${emailStatus.host}:${emailStatus.port})`
+                      : 'SMTP Not Configured — Running in Simulated Console Mode'}
+                  </span>
+                </div>
+                <p className="text-[11px] opacity-85">
+                  {emailStatus.configured
+                    ? `Sender address: ${emailStatus.sender}. Real confirmation emails are enabled for Seminar Halls & CTVRP Transport.`
+                    : 'Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, and SMTP_FROM on Render to deliver real emails to @sairamce.edu.in inboxes.'}
+                </p>
+                {testEmailResult && (
+                  <p className={`text-[11px] font-semibold ${testEmailResult.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                    {testEmailResult.text}
+                  </p>
+                )}
+              </div>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={handleTestSmtpEmail}
+                  disabled={testingEmail}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-semibold text-xs shrink-0 disabled:opacity-50 cursor-pointer transition"
+                >
+                  {testingEmail ? 'Sending Test...' : 'Send Test Email'}
+                </button>
+              )}
             </div>
           )}
 

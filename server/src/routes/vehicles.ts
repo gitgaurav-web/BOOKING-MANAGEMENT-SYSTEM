@@ -2,9 +2,10 @@ import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../prisma';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
-import { logActivity } from '../utils/helpers';
+import { logActivity, createNotification } from '../utils/helpers';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 import { isValidStrictIsoDate, isValidStrictTime, getLocalIsoDate } from '../utils/dateValidation';
+import { sendVehicleNotificationEmail } from '../utils/emailService';
 
 const router = Router();
 const VALID_VEHICLE_TYPES = new Set(['BUS', 'CAR', 'VAN', 'AMBULANCE']);
@@ -309,10 +310,46 @@ router.post('/bookings', authenticate, apiMutationRateLimiter, async (req: AuthR
           assignedDriverName: vehicle.driverName,
           assignedDriverPhone: vehicle.driverPhone,
         },
+        include: {
+          vehicle: true,
+          department: true,
+          user: { select: { email: true, name: true } },
+        },
       });
     });
 
     await logActivity(req.user!.id, 'BOOK_VEHICLE', 'VEHICLE_BOOKING', newBooking.id, `Created trip requisition ${newBooking.bookingId} for ${vehicle.name}`);
+    await createNotification(
+      req.user!.id,
+      'Transport Request Submitted',
+      `Trip requisition ${newBooking.bookingId} for ${vehicle.name} (${startDate}) has been submitted for approval.`,
+      'INFO'
+    );
+    sendVehicleNotificationEmail({
+      to: newBooking.email,
+      facultyEmail: newBooking.user?.email,
+      recipientName: newBooking.coordinatorName,
+      bookingId: newBooking.bookingId,
+      tripTitle: newBooking.tripTitle,
+      tripPurpose: newBooking.tripPurpose,
+      vehicleName: newBooking.vehicle.name,
+      registrationNo: newBooking.vehicle.registrationNo,
+      vehicleType: newBooking.vehicle.vehicleType,
+      pickupLocation: newBooking.pickupLocation,
+      dropLocation: newBooking.dropLocation,
+      startDate: newBooking.startDate,
+      endDate: newBooking.endDate,
+      departureTime: newBooking.departureTime,
+      returnTime: newBooking.returnTime,
+      passengerCount: newBooking.passengerCount,
+      departmentName: newBooking.department?.name,
+      coordinatorName: newBooking.coordinatorName,
+      coordinatorPhone: newBooking.coordinatorPhone,
+      driverName: newBooking.assignedDriverName,
+      driverPhone: newBooking.assignedDriverPhone,
+      status: 'PENDING',
+    }).catch((err) => console.error('Vehicle email dispatch error:', err));
+
     res.status(201).json(newBooking);
   } catch (error: any) {
     if (error.statusCode === 409) {
@@ -377,9 +414,49 @@ router.patch('/bookings/:id/status', authenticate, requireRole('ADMIN', 'SUPER_A
         approvedById: status === 'APPROVED' ? req.user!.id : null,
         approvedAt: status === 'APPROVED' ? new Date() : null,
       },
+      include: {
+        vehicle: true,
+        department: true,
+        user: { select: { email: true, name: true } },
+      },
     });
 
     await logActivity(req.user!.id, `TRIP_${status}`, 'VEHICLE_BOOKING', id, `Trip ${updated.bookingId} status changed to ${status}`);
+    if (updated.userId) {
+      await createNotification(
+        updated.userId,
+        `Transport Trip ${status}`,
+        `Your trip requisition ${updated.bookingId} (${updated.vehicle.name}) has been marked as ${status}.`,
+        status === 'APPROVED' ? 'SUCCESS' : status === 'REJECTED' ? 'WARNING' : 'INFO'
+      );
+    }
+    sendVehicleNotificationEmail({
+      to: updated.email,
+      facultyEmail: updated.user?.email,
+      recipientName: updated.coordinatorName,
+      bookingId: updated.bookingId,
+      tripTitle: updated.tripTitle,
+      tripPurpose: updated.tripPurpose,
+      vehicleName: updated.vehicle.name,
+      registrationNo: updated.vehicle.registrationNo,
+      vehicleType: updated.vehicle.vehicleType,
+      pickupLocation: updated.pickupLocation,
+      dropLocation: updated.dropLocation,
+      startDate: updated.startDate,
+      endDate: updated.endDate,
+      departureTime: updated.departureTime,
+      returnTime: updated.returnTime,
+      passengerCount: updated.passengerCount,
+      departmentName: updated.department?.name,
+      coordinatorName: updated.coordinatorName,
+      coordinatorPhone: updated.coordinatorPhone,
+      driverName: updated.assignedDriverName,
+      driverPhone: updated.assignedDriverPhone,
+      status: updated.status as any,
+      adminNotes: updated.adminNotes,
+      rejectionReason: updated.rejectionReason,
+    }).catch((err) => console.error('Vehicle status email dispatch error:', err));
+
     res.json(updated);
   } catch (error: any) {
     console.error('Error updating trip status:', error);
@@ -417,8 +494,39 @@ router.patch('/bookings/:id/cancel', authenticate, apiMutationRateLimiter, async
         status: 'CANCELLED',
         rejectionReason: typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 500) : 'Cancelled by user',
       },
+      include: {
+        vehicle: true,
+        department: true,
+        user: { select: { email: true, name: true } },
+      },
     });
     await logActivity(req.user!.id, 'CANCEL_VEHICLE_BOOKING', 'VEHICLE_BOOKING', id, `Cancelled trip ${updated.bookingId}`);
+    sendVehicleNotificationEmail({
+      to: updated.email,
+      facultyEmail: updated.user?.email,
+      recipientName: updated.coordinatorName,
+      bookingId: updated.bookingId,
+      tripTitle: updated.tripTitle,
+      tripPurpose: updated.tripPurpose,
+      vehicleName: updated.vehicle.name,
+      registrationNo: updated.vehicle.registrationNo,
+      vehicleType: updated.vehicle.vehicleType,
+      pickupLocation: updated.pickupLocation,
+      dropLocation: updated.dropLocation,
+      startDate: updated.startDate,
+      endDate: updated.endDate,
+      departureTime: updated.departureTime,
+      returnTime: updated.returnTime,
+      passengerCount: updated.passengerCount,
+      departmentName: updated.department?.name,
+      coordinatorName: updated.coordinatorName,
+      coordinatorPhone: updated.coordinatorPhone,
+      driverName: updated.assignedDriverName,
+      driverPhone: updated.assignedDriverPhone,
+      status: 'CANCELLED',
+      rejectionReason: updated.rejectionReason,
+    }).catch((err) => console.error('Vehicle cancel email dispatch error:', err));
+
     res.json(updated);
   } catch (error: any) {
     console.error('Error cancelling trip:', error);

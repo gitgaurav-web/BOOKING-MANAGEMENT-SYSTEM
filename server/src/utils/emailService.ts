@@ -378,34 +378,7 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
 
   const sealPath = getSealImagePath();
 
-  const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 650px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden; background-color: #ffffff; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-      <!-- Top Branding Header with Circular Seal Logo -->
-      <div style="background-color: #0f2b5c; padding: 22px 20px; text-align: center; color: #ffffff;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto; text-align: left;">
-          <tr>
-            ${sealPath ? `
-            <td style="vertical-align: middle; padding-right: 16px;">
-              <img src="cid:college-seal-logo" alt="College Seal" width="56" height="56" style="display: block; width: 56px; height: 56px; border-radius: 50%; border: 2px solid #ffffff; background-color: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.25);" />
-            </td>
-            ` : ''}
-            <td style="vertical-align: middle;">
-              <h1 style="margin: 0; font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: 0.3px; line-height: 1.25;">
-                ${escapeHtml(emailConfig.headerTitle)}
-              </h1>
-              <p style="margin: 4px 0 0; font-size: 12px; color: #93c5fd; letter-spacing: 0.3px; line-height: 1.2;">
-                ${escapeHtml(emailConfig.headerSubtitle)}
-              </p>
-            </td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Status Banner -->
-      <div style="background-color: ${statusColor}; padding: 12px 24px; text-align: center; color: #ffffff;">
-        <span style="font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${headline}</span>
-      </div>
-
+  const innerBodyHtml = `
       <div style="padding: 28px 24px;">
         <p style="font-size: 15px; color: #0f172a; margin: 0 0 12px;">Dear <strong>${safeRecipient}</strong>,</p>
         <p style="font-size: 14px; color: #334155; margin: 0 0 22px; line-height: 1.6;">${leadParagraph}</p>
@@ -502,27 +475,17 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
           <span>📎 <strong>Official PDF Gate Pass &amp; Entry Ticket Attached:</strong> Please download or print the attached gate pass. It contains the security QR code and verified admission details.</span>
         </div>
         ` : ''}
-
-        <!-- Important Guidelines in Simple English -->
-        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; font-size: 12px; color: #475569; line-height: 1.5;">
-          <strong style="display: block; color: #0f172a; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;">
-            📋 ${escapeHtml(emailConfig.guidelinesTitle)}
-          </strong>
-          <ul style="margin: 0; padding-left: 18px;">
-            ${emailConfig.facultyGuidelines.map((item) => `<li style="margin-bottom: 4px;">${escapeHtml(item)}</li>`).join('')}
-          </ul>
-        </div>
       </div>
-
-      <!-- Footer -->
-      <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 20px; text-align: center; font-size: 11px; color: #64748b; line-height: 1.4;">
-        <span>${escapeHtml(emailConfig.footerLine1)}</span><br />
-        <span style="color: #94a3b8;">${escapeHtml(emailConfig.footerLine2)}</span>
-      </div>
-    </div>
   `;
 
-  const activeTransporter = getTransporter();
+  const htmlContent = renderBrandedEmailFrame({
+    emailConfig,
+    sealPath,
+    statusColor,
+    headline,
+    innerBodyHtml,
+  });
+
   const mailAttachments: any[] = [];
 
   if (sealPath) {
@@ -541,8 +504,84 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
     });
   }
 
-  const recipientEmails = recipientList.map((r) => r.email).join(', ');
+  return dispatchEmail({
+    fromAddress,
+    recipientList,
+    subject,
+    htmlContent,
+    mailAttachments,
+    logSummary: `${status} hall booking ${bookingId} (${eventName} - ${hallName})`,
+  });
+}
 
+function renderBrandedEmailFrame(params: {
+  emailConfig: EmailConfig;
+  sealPath: string | null;
+  statusColor: string;
+  headline: string;
+  innerBodyHtml: string;
+}): string {
+  const { emailConfig, sealPath, statusColor, headline, innerBodyHtml } = params;
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 650px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden; background-color: #ffffff; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+      <div style="background-color: #0f2b5c; padding: 22px 20px; text-align: center; color: #ffffff;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto; text-align: left;">
+          <tr>
+            ${sealPath ? `
+            <td style="vertical-align: middle; padding-right: 16px;">
+              <img src="cid:college-seal-logo" alt="College Seal" width="56" height="56" style="display: block; width: 56px; height: 56px; border-radius: 50%; border: 2px solid #ffffff; background-color: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.25);" />
+            </td>
+            ` : ''}
+            <td style="vertical-align: middle;">
+              <h1 style="margin: 0; font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: 0.3px; line-height: 1.25;">
+                ${escapeHtml(emailConfig.headerTitle)}
+              </h1>
+              <p style="margin: 4px 0 0; font-size: 12px; color: #93c5fd; letter-spacing: 0.3px; line-height: 1.2;">
+                ${escapeHtml(emailConfig.headerSubtitle)}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="background-color: ${statusColor}; padding: 12px 24px; text-align: center; color: #ffffff;">
+        <span style="font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${headline}</span>
+      </div>
+
+      ${innerBodyHtml}
+
+      <div style="padding: 0 24px 24px;">
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; font-size: 12px; color: #475569; line-height: 1.5;">
+          <strong style="display: block; color: #0f172a; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;">
+            📋 ${escapeHtml(emailConfig.guidelinesTitle)}
+          </strong>
+          <ul style="margin: 0; padding-left: 18px;">
+            ${emailConfig.facultyGuidelines.map((item) => `<li style="margin-bottom: 4px;">${escapeHtml(item)}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+
+      <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 20px; text-align: center; font-size: 11px; color: #64748b; line-height: 1.4;">
+        <span>${escapeHtml(emailConfig.footerLine1)}</span><br />
+        <span style="color: #94a3b8;">${escapeHtml(emailConfig.footerLine2)}</span>
+      </div>
+    </div>
+  `;
+}
+
+async function dispatchEmail(params: {
+  fromAddress: string;
+  recipientList: { email: string; roleTag: string }[];
+  subject: string;
+  htmlContent: string;
+  mailAttachments: any[];
+  logSummary: string;
+}): Promise<boolean> {
+  const { fromAddress, recipientList, subject, htmlContent, mailAttachments, logSummary } = params;
+  const recipientEmails = recipientList.map((r) => r.email).filter(Boolean).join(', ');
+  if (!recipientEmails) return false;
+
+  const activeTransporter = getTransporter();
   if (activeTransporter) {
     try {
       await activeTransporter.sendMail({
@@ -552,21 +591,246 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
         html: htmlContent,
         attachments: mailAttachments,
       });
-      console.log(`[EmailService] Dispatched ${status} email with attachments to [${recipientEmails}] for booking ${bookingId}`);
+      console.log(`[EmailService] Dispatched ${logSummary} to [${recipientEmails}]`);
       return true;
     } catch (err) {
       console.error(`[EmailService] Failed to send email via SMTP to [${recipientEmails}]:`, err);
       return false;
     }
-  } else {
-    // Development fallback / preview logging
-    console.log(`[EmailService - Simulated Outbound Delivery with PDF Attachment]`);
-    console.log(`  To: ${recipientEmails} (${recipientList.map(r => `${r.roleTag}: ${r.email}`).join(' | ')})`);
-    console.log(`  Subject: ${subject}`);
-    console.log(`  Event: ${eventName} (${hallName})`);
-    console.log(`  Status: ${status}`);
-    console.log(`  Attachments: ${mailAttachments.map(a => a.filename).join(', ')}`);
-    console.log(`  Logistics: Attendees=${participantCount}, VIP Guests=${guestCount}, Mementos=${mementoCount}`);
-    return true;
   }
+
+  console.log(`[EmailService - Simulated Outbound Delivery] ${logSummary}`);
+  console.log(`  To: ${recipientEmails} (${recipientList.map((r) => `${r.roleTag}: ${r.email}`).join(' | ')})`);
+  console.log(`  Subject: ${subject}`);
+  console.log(`  Attachments: ${mailAttachments.map((a) => a.filename).join(', ') || 'None'}`);
+  return true;
+}
+
+export interface VehicleEmailPayload {
+  to: string;
+  facultyEmail?: string;
+  recipientName: string;
+  bookingId: string;
+  tripTitle: string;
+  tripPurpose?: string;
+  vehicleName: string;
+  registrationNo: string;
+  vehicleType: string;
+  pickupLocation: string;
+  dropLocation: string;
+  startDate: string;
+  endDate?: string | null;
+  departureTime: string;
+  returnTime: string;
+  passengerCount: number;
+  departmentName?: string;
+  coordinatorName?: string;
+  coordinatorPhone?: string;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED';
+  adminNotes?: string | null;
+  rejectionReason?: string | null;
+}
+
+export async function sendVehicleNotificationEmail(payload: VehicleEmailPayload): Promise<boolean> {
+  const enabled = await isEmailNotificationsEnabled();
+  if (!enabled) return false;
+
+  const { iqacEmail } = await getDesignatedNotificationEmails();
+  const recipientList: { email: string; roleTag: string }[] = [];
+
+  if (payload.to?.trim()) {
+    recipientList.push({ email: payload.to.trim(), roleTag: 'APPLICANT_COORDINATOR' });
+  }
+  if (
+    payload.facultyEmail?.trim() &&
+    !recipientList.some((r) => r.email.toLowerCase() === payload.facultyEmail!.trim().toLowerCase())
+  ) {
+    recipientList.push({ email: payload.facultyEmail.trim(), roleTag: 'FACULTY_USER' });
+  }
+  if (iqacEmail && !recipientList.some((r) => r.email.toLowerCase() === iqacEmail.toLowerCase())) {
+    recipientList.push({ email: iqacEmail, roleTag: 'IQAC_TRANSPORT_MONITOR' });
+  }
+
+  const emailConfig = await getEmailConfig();
+  const sealPath = getSealImagePath();
+  const fromAddress = process.env.SMTP_FROM || 'SSCE Central Transport & Facilities <facilities@sairamce.edu.in>';
+
+  const statusMeta: Record<string, { color: string; subject: string; headline: string; lead: string }> = {
+    APPROVED: {
+      color: '#059669',
+      subject: `Transport Trip Approved: ${payload.vehicleName} on ${payload.startDate} [${payload.bookingId}]`,
+      headline: 'Your Campus Vehicle Requisition is Confirmed!',
+      lead: `Your transport requisition for <strong>${escapeHtml(payload.vehicleName)} (${escapeHtml(payload.registrationNo)})</strong> has been approved by the Transport &amp; Estate Administration.`,
+    },
+    PENDING: {
+      color: '#D97706',
+      subject: `Transport Requisition Received: ${payload.vehicleName} on ${payload.startDate} [${payload.bookingId}]`,
+      headline: 'Transport Requisition Received & Under Review',
+      lead: `Your trip request for <strong>${escapeHtml(payload.vehicleName)} (${escapeHtml(payload.registrationNo)})</strong> has been logged and is awaiting Transport Office approval.`,
+    },
+    REJECTED: {
+      color: '#DC2626',
+      subject: `Transport Requisition Declined [${payload.bookingId}]`,
+      headline: 'Transport Requisition Could Not Be Approved',
+      lead: `Your transport requisition for <strong>${escapeHtml(payload.vehicleName)}</strong> on ${escapeHtml(payload.startDate)} could not be approved at this time.`,
+    },
+    CANCELLED: {
+      color: '#475569',
+      subject: `Transport Requisition Cancelled [${payload.bookingId}]`,
+      headline: 'Transport Requisition Cancelled',
+      lead: `The scheduled trip for <strong>${escapeHtml(payload.vehicleName)}</strong> on ${escapeHtml(payload.startDate)} has been cancelled and the vehicle has been released.`,
+    },
+    COMPLETED: {
+      color: '#2563EB',
+      subject: `Transport Trip Completed [${payload.bookingId}]`,
+      headline: 'Campus Transport Trip Completed',
+      lead: `Your trip using <strong>${escapeHtml(payload.vehicleName)}</strong> has been marked as completed in the fleet log.`,
+    },
+  };
+
+  const meta = statusMeta[payload.status] || statusMeta.PENDING;
+  const dateRange = escapeHtml(payload.startDate + (payload.endDate && payload.endDate !== payload.startDate ? ` to ${payload.endDate}` : ''));
+
+  const innerBodyHtml = `
+      <div style="padding: 28px 24px;">
+        <p style="font-size: 15px; color: #0f172a; margin: 0 0 12px;">Dear <strong>${escapeHtml(payload.recipientName)}</strong>,</p>
+        <p style="font-size: 14px; color: #334155; margin: 0 0 22px; line-height: 1.6;">${meta.lead}</p>
+
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 13px;">
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; width: 165px; font-weight: 500;">Trip Reference:</td>
+            <td style="padding: 9px 0; font-weight: 700; color: #1d4ed8; font-family: monospace; font-size: 15px;">${escapeHtml(payload.bookingId)}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Trip Title:</td>
+            <td style="padding: 9px 0; font-weight: 700; color: #0f172a;">${escapeHtml(payload.tripTitle)}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Assigned Vehicle:</td>
+            <td style="padding: 9px 0; font-weight: 600; color: #0f172a;">${escapeHtml(payload.vehicleName)} (${escapeHtml(payload.registrationNo)} &bull; ${escapeHtml(payload.vehicleType)})</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Route (Pickup &rarr; Drop):</td>
+            <td style="padding: 9px 0; color: #0f172a;">${escapeHtml(payload.pickupLocation)} &rarr; ${escapeHtml(payload.dropLocation)}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Date &amp; Timing:</td>
+            <td style="padding: 9px 0; font-weight: 600; color: #0f172a;">${dateRange} &bull; ${escapeHtml(payload.departureTime)} - ${escapeHtml(payload.returnTime)}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Passengers &amp; Dept:</td>
+            <td style="padding: 9px 0; color: #0f172a;">${payload.passengerCount} Persons &bull; ${escapeHtml(payload.departmentName || 'Campus Unit')}</td>
+          </tr>
+          ${payload.driverName ? `
+          <tr style="border-bottom: 1px solid #f1f5f9;">
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Driver Allocated:</td>
+            <td style="padding: 9px 0; font-weight: 600; color: #0f172a;">${escapeHtml(payload.driverName)} ${payload.driverPhone ? `(${escapeHtml(payload.driverPhone)})` : ''}</td>
+          </tr>
+          ` : ''}
+          <tr>
+            <td style="padding: 9px 0; color: #64748b; font-weight: 500;">Status:</td>
+            <td style="padding: 9px 0; font-weight: 800; color: ${meta.color};">${escapeHtml(payload.status)}</td>
+          </tr>
+        </table>
+
+        ${payload.adminNotes ? `
+        <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px; color: #92400e;">
+          <strong>Transport Office Notes:</strong><br/><span>${escapeHtml(payload.adminNotes)}</span>
+        </div>
+        ` : ''}
+
+        ${payload.rejectionReason ? `
+        <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px; color: #991b1b;">
+          <strong>Remarks / Cancellation Reason:</strong><br/><span>${escapeHtml(payload.rejectionReason)}</span>
+        </div>
+        ` : ''}
+      </div>
+  `;
+
+  const htmlContent = renderBrandedEmailFrame({
+    emailConfig,
+    sealPath,
+    statusColor: meta.color,
+    headline: meta.headline,
+    innerBodyHtml,
+  });
+
+  const mailAttachments: any[] = sealPath
+    ? [{ filename: 'sairam-seal.png', path: sealPath, cid: 'college-seal-logo' }]
+    : [];
+
+  return dispatchEmail({
+    fromAddress,
+    recipientList,
+    subject: meta.subject,
+    htmlContent,
+    mailAttachments,
+    logSummary: `${payload.status} vehicle trip ${payload.bookingId} (${payload.vehicleName})`,
+  });
+}
+
+export function getSmtpDiagnostics() {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || '').trim();
+  const port = parseInt(process.env.SMTP_PORT || '587', 10);
+  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+  const configured = Boolean(host && user && pass);
+
+  return {
+    configured,
+    mode: configured ? ('SMTP' as const) : ('SIMULATED' as const),
+    host: configured ? host : null,
+    port,
+    secure,
+    sender: process.env.SMTP_FROM || (configured ? user : 'facilities@sairamce.edu.in'),
+  };
+}
+
+export async function sendTestDiagnosticEmail(recipientEmail: string): Promise<{ sent: boolean; mode: 'SMTP' | 'SIMULATED'; message: string }> {
+  const diag = getSmtpDiagnostics();
+  const activeTransporter = getTransporter();
+  if (!activeTransporter) {
+    return {
+      sent: false,
+      mode: 'SIMULATED',
+      message: 'SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) are not configured on the server yet. Emails currently run in simulated console-log mode.',
+    };
+  }
+
+  const emailConfig = await getEmailConfig();
+  const sealPath = getSealImagePath();
+  const fromAddress = process.env.SMTP_FROM || process.env.SMTP_USER || 'facilities@sairamce.edu.in';
+  const htmlContent = renderBrandedEmailFrame({
+    emailConfig,
+    sealPath,
+    statusColor: '#059669',
+    headline: 'SMTP Email Delivery Verification Test',
+    innerBodyHtml: `
+      <div style="padding: 28px 24px;">
+        <p style="font-size: 14px; color: #0f172a; margin: 0 0 12px;">
+          This is an automated verification message from the <strong>Sri Sairam College of Engineering Facility &amp; Transport Booking Portal</strong>.
+        </p>
+        <p style="font-size: 13px; color: #334155; line-height: 1.6;">
+          Your production SMTP configuration (<strong>${escapeHtml(diag.host || '')}:${diag.port}</strong>) is working properly and ready to deliver hall &amp; CTVRP transport notifications.
+        </p>
+      </div>
+    `,
+  });
+
+  await activeTransporter.sendMail({
+    from: fromAddress,
+    to: recipientEmail,
+    subject: 'SSCE Facility Portal - SMTP Email Delivery Verified',
+    html: htmlContent,
+    attachments: sealPath ? [{ filename: 'sairam-seal.png', path: sealPath, cid: 'college-seal-logo' }] : [],
+  });
+
+  return {
+    sent: true,
+    mode: 'SMTP',
+    message: `Verification email successfully dispatched to ${recipientEmail}.`,
+  };
 }

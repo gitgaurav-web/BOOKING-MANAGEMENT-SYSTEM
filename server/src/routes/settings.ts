@@ -3,6 +3,7 @@ import { prisma } from '../prisma';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { logActivity } from '../utils/helpers';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
+import { getSmtpDiagnostics, sendTestDiagnosticEmail } from '../utils/emailService';
 
 const router = Router();
 
@@ -317,6 +318,32 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
     res.json({ message: 'Settings updated successfully.' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to save settings.' });
+  }
+});
+
+// GET /api/settings/email-status - Check SMTP live delivery readiness (Admin / Super Admin only)
+router.get('/email-status', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), (_req: AuthRequest, res: Response): void => {
+  res.json(getSmtpDiagnostics());
+});
+
+// POST /api/settings/test-email - Dispatch SMTP verification test email (Super Admin only)
+router.post('/test-email', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const requestedTo = typeof req.body?.to === 'string' && req.body.to.trim() ? req.body.to.trim().toLowerCase() : req.user!.email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestedTo)) {
+      res.status(400).json({ error: 'Please provide a valid recipient email address.' });
+      return;
+    }
+
+    const result = await sendTestDiagnosticEmail(requestedTo);
+    await logActivity(req.user!.id, 'TEST_EMAIL_DELIVERY', 'SYSTEM_SETTING', null, `SMTP test to ${requestedTo}: ${result.mode} (sent=${result.sent})`);
+    res.status(result.sent ? 200 : 400).json(result);
+  } catch (error: any) {
+    res.status(500).json({
+      sent: false,
+      mode: 'SMTP',
+      error: error?.message || 'SMTP test dispatch failed. Verify SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.',
+    });
   }
 });
 

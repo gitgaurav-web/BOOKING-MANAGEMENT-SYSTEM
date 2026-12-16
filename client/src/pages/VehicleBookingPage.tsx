@@ -17,14 +17,17 @@ import {
   Phone,
   Mail,
   User,
+  ShieldAlert,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Vehicle } from '../types';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { useSettings, parseBookingTerms } from '../contexts/SettingsContext';
 
 export const VehicleBookingPage: React.FC = () => {
   const { user } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialVehicleId = searchParams.get('vehicleId') || '';
@@ -50,6 +53,7 @@ export const VehicleBookingPage: React.FC = () => {
   const [tollPaymentRequired, setTollPaymentRequired] = useState(false);
   const [specialRequirements, setSpecialRequirements] = useState<string[]>([]);
   const [additionalNotes, setAdditionalNotes] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -95,6 +99,11 @@ export const VehicleBookingPage: React.FC = () => {
       setErrorMessage(
         `Passenger count (${passengerCount}) exceeds the vehicle capacity (${selectedVehicle.capacity} seats). Please select a larger vehicle or adjust count.`
       );
+      return;
+    }
+
+    if (!acceptedTerms) {
+      setErrorMessage('You must read and agree to the Institutional Rules & Transport Compliance Guidelines before submitting.');
       return;
     }
 
@@ -500,6 +509,65 @@ export const VehicleBookingPage: React.FC = () => {
                     placeholder="Provide details about route stops, guest designations, or special instructions..."
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   />
+                </div>
+              </div>
+
+              {/* Institutional Rules & Transport Compliance Agreement */}
+              <div
+                className={`rounded-2xl border transition-all duration-200 p-5 shadow-xs ${
+                  acceptedTerms
+                    ? 'border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/20 dark:bg-emerald-950/10'
+                    : 'border-amber-200 dark:border-amber-800/60 bg-amber-50/30 dark:bg-amber-950/10'
+                }`}
+              >
+                <div className="flex items-start gap-3 mb-3">
+                  <div
+                    className={`p-2 rounded-xl ${
+                      acceptedTerms
+                        ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {acceptedTerms ? <ShieldCheck className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                        Institutional Rules &amp; Transport Compliance
+                      </h3>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300 border border-amber-200 dark:border-amber-700">
+                        Mandatory Compliance
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                      Hosting departments must comply with institutional facility &amp; transport conduct rules.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white/90 dark:bg-slate-900/90 rounded-xl p-3.5 border border-slate-200 dark:border-slate-800 max-h-48 overflow-y-auto space-y-2 text-[11px] text-slate-700 dark:text-slate-300">
+                  {parseBookingTerms(settings.bookingTermsAndConditions).map((term, idx) => (
+                    <div key={idx} className="flex items-start gap-2">
+                      <span className="w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <span className="leading-snug">{term}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800 cursor-pointer"
+                    />
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      I have read, understood, and agree to strictly abide by all institutional rules, vehicle discipline, and terms stated above.
+                    </span>
+                  </label>
                 </div>
               </div>
             </div>

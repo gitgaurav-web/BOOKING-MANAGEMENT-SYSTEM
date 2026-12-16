@@ -9,9 +9,13 @@ import {
   Ban,
   ArrowRight,
   HelpCircle,
+  ScrollText,
 } from 'lucide-react';
+import { useSettings, parseBookingTerms } from '../contexts/SettingsContext';
 
 export const HowItWorksPage: React.FC = () => {
+  const { settings } = useSettings();
+  const termsList = parseBookingTerms(settings.bookingTermsAndConditions);
   const steps = [
     {
       num: '01',
@@ -110,7 +114,7 @@ export const HowItWorksPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="pt-2 text-center">
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
           <Link
             to="/book"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md shadow-blue-500/20 transition"
@@ -118,7 +122,48 @@ export const HowItWorksPage: React.FC = () => {
             <span>Reserve Seminar or AV Hall Now</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
+          <Link
+            to="/transport/book"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shadow-md transition"
+          >
+            <span>Book Campus Transport (CTVRP)</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
+      </div>
+
+      {/* Official Rules & Regulations Section */}
+      <div className="p-8 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <ScrollText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                Institutional Rules &amp; Compliance Guidelines
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Mandatory regulations enforced for all seminar hall, AV hall, and campus transport reservations.
+              </p>
+            </div>
+          </div>
+          <Link to="/terms" className="text-xs font-semibold text-blue-600 hover:underline">
+            View Full Terms &amp; Privacy &rarr;
+          </Link>
+        </div>
+
+        <ol className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-300">
+          {termsList.map((rule, idx) => (
+            <li
+              key={idx}
+              className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800"
+            >
+              <span className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                {idx + 1}
+              </span>
+              <span className="leading-relaxed">{rule}</span>
+            </li>
+          ))}
+        </ol>
       </div>
     </div>
   );
