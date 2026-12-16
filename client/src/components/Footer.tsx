@@ -93,7 +93,12 @@ export const Footer: React.FC = () => {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <span>© {new Date().getFullYear()} {settings.institutionName || 'Sri Sairam College of Engineering, Bengaluru'}. All Rights Reserved.</span>
-          <span>Internal Campus Facility Management Portal</span>
+          <div className="flex items-center gap-4">
+            <Link to="/privacy" className="hover:text-amber-300 transition">Privacy Policy</Link>
+            <span>·</span>
+            <Link to="/terms" className="hover:text-amber-300 transition">Terms &amp; Rules</Link>
+            <span className="hidden sm:inline">· Internal Campus Facility Management Portal</span>
+          </div>
         </div>
       </div>
     </footer>

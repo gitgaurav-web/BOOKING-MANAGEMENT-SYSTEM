@@ -16,6 +16,7 @@ const AvailabilityPage = lazy(() => import('./pages/AvailabilityPage').then(m =>
 const CalendarPage = lazy(() => import('./pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
 const BookingRequestPage = lazy(() => import('./pages/BookingRequestPage').then(m => ({ default: m.BookingRequestPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
 const HowItWorksPage = lazy(() => import('./pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 const MyBookingsPage = lazy(() => import('./pages/MyBookingsPage').then(m => ({ default: m.MyBookingsPage })));
 const TransportPage = lazy(() => import('./pages/TransportPage').then(m => ({ default: m.TransportPage })));
@@ -139,8 +140,10 @@ export function App() {
                     />
                     <Route path="/my-bookings" element={<Navigate to="/user/bookings" replace />} />
 
-                    {/* Login Portal */}
+                    {/* Login Portal & Public Compliance Pages */}
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                    <Route path="/terms" element={<PrivacyPolicyPage />} />
 
                     {/* Admin Management Routes */}
                     <Route
