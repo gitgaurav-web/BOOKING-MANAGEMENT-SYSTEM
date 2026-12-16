@@ -9,9 +9,9 @@
   ],
   "scripts": {
     "install:all": "npm install --include=dev",
-    "build:client": "npm install --include=dev --no-audit --no-fund && npm --prefix client install --include=dev --no-audit --no-fund && npm --prefix client install @rolldown/binding-linux-x64-gnu@1.2.12 lightningcss-linux-x64-gnu@1.32.0 --no-save --no-audit --no-fund && npm --prefix client run build",
+    "build:client": "npm --prefix client install --include=dev --no-audit --no-fund && npm --prefix client run build",
     "build:server": "npm --prefix server install --include=dev --no-audit --no-fund && npm --prefix server run build:only",
-    "build": "npm run build:client && npm run build:server && node -e \"const fs=require('fs'); fs.cpSync('client/dist','server/dist/public',{recursive:true});\"",
+    "build": "node scripts/render-build.js",
     "start": "npm --prefix server run prisma:push && node server/dist/index.js",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev"
