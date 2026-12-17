@@ -509,6 +509,7 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
 
   return dispatchEmail({
     fromAddress,
+    replyToAddress: iqacEmail,
     recipientList,
     subject,
     htmlContent,
@@ -598,6 +599,7 @@ function serializeAttachmentsBase64(mailAttachments: any[]) {
 
 async function dispatchViaHttpsProviders(params: {
   fromAddress: string;
+  replyToAddress?: string;
   recipientEmails: string;
   subject: string;
   htmlContent: string;
@@ -606,6 +608,7 @@ async function dispatchViaHttpsProviders(params: {
 }): Promise<{ handled: boolean; sent: boolean; provider?: string; error?: string }> {
   const webhookUrl = (process.env.EMAIL_WEBHOOK_URL || '').trim();
   const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+  const replyTo = (params.replyToAddress || 'iqac@sairamce.edu.in').trim();
 
   if (webhookUrl) {
     try {
@@ -616,9 +619,10 @@ async function dispatchViaHttpsProviders(params: {
         body: JSON.stringify({
           secret: (process.env.EMAIL_WEBHOOK_SECRET || '').trim(),
           to: params.recipientEmails,
+          replyTo,
           subject: params.subject,
           html: params.htmlContent,
-          senderName: 'Sri Sairam Central Facilities',
+          senderName: 'Sri Sairam IQAC (Central Facilities)',
           attachments: encodedAttachments,
         }),
       });
@@ -655,6 +659,7 @@ async function dispatchViaHttpsProviders(params: {
         },
         body: JSON.stringify({
           sender: { name: senderName, email: senderEmail },
+          replyTo: { email: replyTo },
           to: toList,
           subject: params.subject,
           htmlContent: params.htmlContent,
@@ -680,19 +685,21 @@ async function dispatchViaHttpsProviders(params: {
 
 async function dispatchEmail(params: {
   fromAddress: string;
+  replyToAddress?: string;
   recipientList: { email: string; roleTag: string }[];
   subject: string;
   htmlContent: string;
   mailAttachments: any[];
   logSummary: string;
 }): Promise<boolean> {
-  const { fromAddress, recipientList, subject, htmlContent, mailAttachments, logSummary } = params;
+  const { fromAddress, replyToAddress, recipientList, subject, htmlContent, mailAttachments, logSummary } = params;
   const recipientEmails = recipientList.map((r) => r.email).filter(Boolean).join(', ');
   if (!recipientEmails) return false;
 
   // Priority 1: Port-443 HTTPS Providers (Render Free Tier blocks SMTP ports 25/465/587)
   const httpsAttempt = await dispatchViaHttpsProviders({
     fromAddress,
+    replyToAddress,
     recipientEmails,
     subject,
     htmlContent,
@@ -709,6 +716,7 @@ async function dispatchEmail(params: {
     try {
       await activeTransporter.sendMail({
         from: fromAddress,
+        replyTo: replyToAddress || 'iqac@sairamce.edu.in',
         to: recipientEmails,
         subject,
         html: htmlContent,
@@ -805,8 +813,10 @@ export async function sendTestDiagnosticEmail(recipientEmail: string): Promise<{
     ? [{ filename: 'sairam-seal.png', path: sealPath, cid: 'college-seal-logo' }]
     : [];
 
+  const { iqacEmail } = await getDesignatedNotificationEmails();
   const httpsAttempt = await dispatchViaHttpsProviders({
     fromAddress,
+    replyToAddress: iqacEmail,
     recipientEmails: recipientEmail,
     subject: 'SSCE Facility Portal - Email Delivery Verified',
     htmlContent,
@@ -835,6 +845,7 @@ export async function sendTestDiagnosticEmail(recipientEmail: string): Promise<{
 
   await activeTransporter.sendMail({
     from: fromAddress,
+    replyTo: iqacEmail,
     to: recipientEmail,
     subject: 'SSCE Facility Portal - SMTP Email Delivery Verified',
     html: htmlContent,

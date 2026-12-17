@@ -33,9 +33,10 @@ function doPost(e) {
 
     MailApp.sendEmail({
       to: data.to,
+      replyTo: data.replyTo || 'iqac@sairamce.edu.in',
       subject: data.subject || 'SSCE Central Facilities Notification',
       htmlBody: data.html || '',
-      name: data.senderName || 'Sri Sairam Central Facilities',
+      name: data.senderName || 'Sri Sairam IQAC (Central Facilities)',
       inlineImages: inlineImages,
       attachments: attachments,
     });
