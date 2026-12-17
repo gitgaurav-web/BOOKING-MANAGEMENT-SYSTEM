@@ -540,7 +540,7 @@ export const AdminSettingsPage: React.FC = () => {
                   Campus Halls, Seating Capacity &amp; Venue Info
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Directly update Seminar Hall (600) and AV Hall (125) seat counts, floor locations, and availability status.
+                  Directly update Hall Display Names, Calendar Badge Labels (e.g. Seminar &amp; Sir MV Hall), seating counts, floor locations, and status.
                 </p>
               </div>
               <Building2 className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />

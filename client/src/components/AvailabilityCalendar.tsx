@@ -27,6 +27,7 @@ import {
   subWeeks,
 } from 'date-fns';
 import { AvailabilityDayInfo } from '../types';
+import { useSettings, getHallCalendarLabel } from '../contexts/SettingsContext';
 
 interface AvailabilityCalendarProps {
   currentDate: Date;
@@ -38,13 +39,6 @@ interface AvailabilityCalendarProps {
   viewMode?: 'month' | 'week' | 'list';
 }
 
-const getShortHallName = (name: string): string => {
-  const lower = name.toLowerCase();
-  if (lower.includes('seminar')) return 'Seminar';
-  if (lower.includes('av') || lower.includes('visvesvaraya') || lower.includes('sir')) return 'AV';
-  return name.split(' ')[0] || name;
-};
-
 export const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
   currentDate,
   onDateChange,
@@ -54,6 +48,7 @@ export const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
   onDateClick,
   viewMode: initialViewMode = 'month',
 }) => {
+  const { settings } = useSettings();
   const [viewMode, setViewMode] = useState<'month' | 'week' | 'list'>(initialViewMode);
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
   const [hoverTooltip, setHoverTooltip] = useState<{
@@ -316,7 +311,10 @@ export const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
                       {items.map((it) => {
                         const isBooked = it.status === 'BOOKED' || it.status === 'PARTIAL';
                         const displayStatus = isBooked ? 'BOOKED' : it.status;
-                        const shortName = getShortHallName(it.hallName);
+                        const shortName = getHallCalendarLabel(
+                          { id: it.hallId, name: it.hallName },
+                          settings.hallCalendarLabels
+                        );
                         return (
                           <span
                             key={it.hallId}
@@ -448,7 +446,10 @@ export const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
                     {items.map((it) => {
                       const isBooked = it.status === 'BOOKED' || it.status === 'PARTIAL';
                       const displayStatus = isBooked ? 'BOOKED' : it.status;
-                      const shortName = getShortHallName(it.hallName);
+                      const shortName = getHallCalendarLabel(
+                        { id: it.hallId, name: it.hallName },
+                        settings.hallCalendarLabels
+                      );
 
                       return (
                         <div
@@ -461,7 +462,12 @@ export const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
                             e.stopPropagation();
                             handleMouseLeaveSlot();
                           }}
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded truncate flex items-center justify-between border cursor-pointer hover:ring-1 hover:ring-blue-400 dark:hover:ring-blue-500 transition-all ${
+                          title={
+                            selectedHallId === 'ALL'
+                              ? `${shortName}: ${displayStatus}`
+                              : `${it.hallName}: ${displayStatus}`
+                          }
+                          className={`text-[9.5px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded truncate flex items-center justify-between border cursor-pointer hover:ring-1 hover:ring-blue-400 dark:hover:ring-blue-500 transition-all ${
                             displayStatus === 'AVAILABLE'
                               ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-300/40'
                               : displayStatus === 'BOOKED'

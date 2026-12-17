@@ -218,5 +218,13 @@ test('PDF Generator: Renders clean Gate Pass PDF with 0 requirements or multi-ro
   );
 });
 
+test('Calendar Hall Labels: Defaults show Seminar and Sir MV Hall and key is allowlisted for IQAC editing', async () => {
+  const { ALLOWED_SETTING_KEYS, DEFAULT_HALL_CALENDAR_LABELS } = await import('../routes/settings');
+
+  assert.strictEqual(ALLOWED_SETTING_KEYS.has('hallCalendarLabels'), true);
+  assert.strictEqual(DEFAULT_HALL_CALENDAR_LABELS.SEMINAR, 'Seminar');
+  assert.strictEqual(DEFAULT_HALL_CALENDAR_LABELS.AV, 'Sir MV Hall');
+});
+
 
 

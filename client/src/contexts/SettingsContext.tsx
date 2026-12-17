@@ -23,6 +23,7 @@ export interface SystemSettings {
   storeNotificationEmail?: string;
   bookingTermsAndConditions?: string;
   bookingPurposesCatalog?: string;
+  hallCalendarLabels?: string;
   googleClientId?: string;
   // Super Admin Email Customization
   emailHeaderTitle?: string;
@@ -77,6 +78,67 @@ export const DEFAULT_EMAIL_GUIDELINES: string[] = [
   'Hall Decorum: Food, colored beverages, and sticking adhesive tapes or nails on walls/furniture are strictly prohibited.',
   'Post-Event Checklist: Ensure all lights, projectors, and air conditioning units are switched off immediately upon conclusion.',
 ];
+
+export const DEFAULT_HALL_CALENDAR_LABELS: Record<string, string> = {
+  SEMINAR: 'Seminar',
+  AV: 'Sir MV Hall',
+};
+
+export const parseHallCalendarLabels = (raw?: string): Record<string, string> => {
+  const merged: Record<string, string> = { ...DEFAULT_HALL_CALENDAR_LABELS };
+  if (!raw) return merged;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const [key, value] of Object.entries(parsed)) {
+        const cleanVal = String(value ?? '').trim();
+        if (cleanVal) {
+          merged[key] = cleanVal;
+        }
+      }
+    }
+  } catch {
+    // Keep defaults on malformed JSON
+  }
+  return merged;
+};
+
+export const getHallCalendarLabel = (
+  hall: { id?: string; code?: string; name: string },
+  rawLabelsJson?: string
+): string => {
+  const labels = parseHallCalendarLabels(rawLabelsJson);
+  if (hall.id && labels[hall.id]) return labels[hall.id];
+  if (hall.code && labels[hall.code]) return labels[hall.code];
+
+  const lower = (hall.name || '').toLowerCase();
+  if (lower.includes('seminar')) return labels.SEMINAR || 'Seminar';
+  if (lower.includes('av') || lower.includes('visvesvaraya') || lower.includes('mv') || lower.includes('sir')) {
+    return labels.AV || 'Sir MV Hall';
+  }
+  return hall.name.split(' ')[0] || hall.name;
+};
+
+export const buildUpdatedHallCalendarLabels = (
+  hall: { id: string; code?: string; name: string },
+  nextLabel: string,
+  currentLabelsJson?: string
+): string => {
+  const existing = parseHallCalendarLabels(currentLabelsJson);
+  const trimmed = nextLabel.trim() || getHallCalendarLabel(hall, currentLabelsJson);
+  const next: Record<string, string> = {
+    ...existing,
+    [hall.id]: trimmed,
+  };
+  if (hall.code) next[hall.code] = trimmed;
+
+  const lower = (hall.name || '').toLowerCase();
+  if (lower.includes('seminar')) next.SEMINAR = trimmed;
+  if (lower.includes('av') || lower.includes('visvesvaraya') || lower.includes('mv') || lower.includes('sir')) {
+    next.AV = trimmed;
+  }
+  return JSON.stringify(next);
+};
 
 export const DEFAULT_EMAIL_SETTINGS = {
   emailHeaderTitle: 'SRI SAIRAM COLLEGE OF ENGINEERING',
@@ -140,6 +202,7 @@ const defaultSettings: SystemSettings = {
   iqacNotificationEmail: 'iqac@sairamce.edu.in',
   storeNotificationEmail: 'store@sairamce.edu.in',
   bookingTermsAndConditions: JSON.stringify(DEFAULT_BOOKING_TERMS),
+  hallCalendarLabels: JSON.stringify(DEFAULT_HALL_CALENDAR_LABELS),
   ...DEFAULT_EMAIL_SETTINGS,
 };
 

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, CheckCircle2, MapPin, Save, Users } from 'lucide-react';
+import { Building2, CheckCircle2, MapPin, Save, Tag, Users } from 'lucide-react';
 import { apiRequest } from '../../services/api';
+import {
+  useSettings,
+  getHallCalendarLabel,
+  buildUpdatedHallCalendarLabels,
+} from '../../contexts/SettingsContext';
 import { Hall } from '../../types';
 
 interface HallQuickEditorProps {
@@ -12,7 +17,9 @@ interface HallQuickEditorProps {
  * locations, statuses, and descriptions without leaving Settings.
  */
 export const HallQuickEditor: React.FC<HallQuickEditorProps> = ({ canEdit }) => {
+  const { settings, refreshSettings } = useSettings();
   const [halls, setHalls] = useState<Hall[]>([]);
+  const [calendarLabels, setCalendarLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -27,6 +34,11 @@ export const HallQuickEditor: React.FC<HallQuickEditorProps> = ({ canEdit }) => 
       setLoading(true);
       const data = await apiRequest<Hall[]>('/halls');
       setHalls(data);
+      const initialLabels: Record<string, string> = {};
+      data.forEach((h) => {
+        initialLabels[h.id] = getHallCalendarLabel(h, settings.hallCalendarLabels);
+      });
+      setCalendarLabels(initialLabels);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to load campus halls.');
     } finally {
@@ -42,6 +54,13 @@ export const HallQuickEditor: React.FC<HallQuickEditorProps> = ({ canEdit }) => 
     try {
       setSavingId(hall.id);
       setErrorMsg(null);
+      const nextCalendarLabel = (calendarLabels[hall.id] || '').trim() || getHallCalendarLabel(hall, settings.hallCalendarLabels);
+      const updatedHallCalendarLabels = buildUpdatedHallCalendarLabels(
+        hall,
+        nextCalendarLabel,
+        settings.hallCalendarLabels
+      );
+
       await apiRequest(`/halls/${hall.id}`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -55,6 +74,15 @@ export const HallQuickEditor: React.FC<HallQuickEditorProps> = ({ canEdit }) => 
           status: hall.status || 'ACTIVE',
         }),
       });
+
+      await apiRequest('/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          hallCalendarLabels: updatedHallCalendarLabels,
+        }),
+      });
+      await refreshSettings();
+      setCalendarLabels((prev) => ({ ...prev, [hall.id]: nextCalendarLabel }));
       setSavedId(hall.id);
       setTimeout(() => setSavedId(null), 3000);
     } catch (err: any) {
@@ -114,7 +142,7 @@ export const HallQuickEditor: React.FC<HallQuickEditorProps> = ({ canEdit }) => 
                 </div>
 
                 <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Hall Display Name
                     </label>
@@ -124,6 +152,24 @@ export const HallQuickEditor: React.FC<HallQuickEditorProps> = ({ canEdit }) => 
                       value={hall.name}
                       onChange={(e) => updateField(hall.id, 'name', e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <Tag className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Calendar Badge Label</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={36}
+                      disabled={!canEdit}
+                      placeholder="e.g. Seminar or Sir MV Hall"
+                      value={calendarLabels[hall.id] ?? getHallCalendarLabel(hall, settings.hallCalendarLabels)}
+                      onChange={(e) =>
+                        setCalendarLabels((prev) => ({ ...prev, [hall.id]: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold disabled:opacity-60"
                     />
                   </div>
 

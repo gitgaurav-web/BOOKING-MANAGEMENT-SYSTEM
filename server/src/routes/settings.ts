@@ -61,6 +61,11 @@ export const EMAIL_SETTING_KEYS = [
   'emailFooterLine2',
 ];
 
+export const DEFAULT_HALL_CALENDAR_LABELS: Record<string, string> = {
+  SEMINAR: 'Seminar',
+  AV: 'Sir MV Hall',
+};
+
 export const ALLOWED_SETTING_KEYS = new Set([
   'siteName',
   'institutionName',
@@ -83,6 +88,7 @@ export const ALLOWED_SETTING_KEYS = new Set([
   'storeNotificationEmail',
   'bookingTermsAndConditions',
   'bookingPurposesCatalog',
+  'hallCalendarLabels',
   ...EMAIL_SETTING_KEYS,
 ]);
 
@@ -112,6 +118,7 @@ router.get('/', async (_req: Request, res: Response): Promise<void> => {
       storeNotificationEmail: 'store@sairamce.edu.in',
       bookingTermsAndConditions: JSON.stringify(DEFAULT_BOOKING_TERMS),
       bookingPurposesCatalog: JSON.stringify(DEFAULT_BOOKING_PURPOSES),
+      hallCalendarLabels: JSON.stringify(DEFAULT_HALL_CALENDAR_LABELS),
       emailHeaderTitle: 'SRI SAIRAM COLLEGE OF ENGINEERING',
       emailHeaderSubtitle: 'Central Facilities Office • Official Campus Reservation Service',
       emailApprovedHeadline: 'Your Facility Reservation is Confirmed!',
@@ -201,7 +208,39 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
       }
     }
 
-    // 1.2 Super Admin only permission check for email templates
+    // 1.2 Super Admin only permission check for calendar hall badge labels
+    if (updates.hallCalendarLabels !== undefined) {
+      if (req.user?.role !== 'SUPER_ADMIN') {
+        res.status(403).json({
+          error: 'Permission Denied: Only Super Admin (IQAC) is authorized to modify Calendar Hall Labels.',
+        });
+        return;
+      }
+      try {
+        const parsed = typeof updates.hallCalendarLabels === 'string'
+          ? JSON.parse(updates.hallCalendarLabels)
+          : updates.hallCalendarLabels;
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          res.status(400).json({ error: 'hallCalendarLabels must be a valid JSON key-value object.' });
+          return;
+        }
+
+        const sanitized: Record<string, string> = {};
+        for (const [key, val] of Object.entries(parsed)) {
+          const cleanVal = String(val ?? '').trim().slice(0, 40);
+          if (cleanVal) {
+            sanitized[String(key).trim()] = cleanVal;
+          }
+        }
+        updates.hallCalendarLabels = JSON.stringify(sanitized);
+      } catch {
+        res.status(400).json({ error: 'Invalid format for hallCalendarLabels. Must be a valid JSON object.' });
+        return;
+      }
+    }
+
+    // 1.3 Super Admin only permission check for email templates
     const hasEmailUpdate = EMAIL_SETTING_KEYS.some((k) => updates[k] !== undefined);
     if (hasEmailUpdate) {
       if (req.user?.role !== 'SUPER_ADMIN') {
