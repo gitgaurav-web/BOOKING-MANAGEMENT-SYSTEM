@@ -587,6 +587,11 @@ export const AdminBookingsPage: React.FC = () => {
                     🎖️ VIP Guests: {selectedBookingForAction.guestCount}
                   </span>
                 )}
+                {(selectedBookingForAction.stageSeatingCount || 0) > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 font-medium text-[11px]">
+                    🪑 Stage Seating: {selectedBookingForAction.stageSeatingCount}
+                  </span>
+                )}
                 {(selectedBookingForAction.mementoCount || 0) > 0 && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 font-medium text-[11px]">
                     🏆 Mementos: {selectedBookingForAction.mementoCount}

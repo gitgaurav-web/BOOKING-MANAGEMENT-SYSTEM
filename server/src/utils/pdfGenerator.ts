@@ -20,6 +20,7 @@ export interface BookingPdfData {
   email: string;
   participantCount?: number;
   guestCount?: number;
+  stageSeatingCount?: number;
   mementoCount?: number;
   purpose?: string;
   description?: string;
@@ -477,25 +478,26 @@ export async function generateBookingPdfBuffer(data: BookingPdfData): Promise<Bu
       // ==========================================
       // 7. AUDIENCE & VIP SCALE (3 MINI TILES)
       // ==========================================
-      const col3W = (contentWidth - 36) / 3;
+      const col4W = (contentWidth - 44) / 4;
       const tileH = 34;
 
       const drawMetricTile = (x: number, title: string, countVal: string, sub: string) => {
         doc
-          .roundedRect(x, currentY, col3W, tileH, 5)
+          .roundedRect(x, currentY, col4W, tileH, 5)
           .fillColor('#f8fafc')
           .strokeColor('#e2e8f0')
           .lineWidth(0.8)
           .fillAndStroke();
 
-        doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#64748b').text(title, x + 8, currentY + 5);
-        doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(countVal, x + 8, currentY + 14);
-        doc.font('Helvetica').fontSize(6.5).fillColor('#64748b').text(sub, x + 8, currentY + 24);
+        doc.font('Helvetica-Bold').fontSize(6.2).fillColor('#64748b').text(title, x + 7, currentY + 5);
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(countVal, x + 7, currentY + 14);
+        doc.font('Helvetica').fontSize(6.2).fillColor('#64748b').text(sub, x + 7, currentY + 24);
       };
 
-      drawMetricTile(margin + 10, 'EXPECTED ATTENDEES', `${data.participantCount || 0} Persons`, 'Total Audience Capacity');
-      drawMetricTile(margin + 18 + col3W, 'VIP GUESTS COUNT', `${data.guestCount || 0} Dignitaries`, 'Chief Guests & Dignitaries');
-      drawMetricTile(margin + 26 + col3W * 2, 'MEMENTOS / SHAWLS', `${data.mementoCount || 0} Units`, 'Stores Requisition Needed');
+      drawMetricTile(margin + 10, 'ATTENDEES', `${data.participantCount || 0} Persons`, 'Audience Scale');
+      drawMetricTile(margin + 18 + col4W, 'VIP GUESTS', `${data.guestCount || 0} Dignitaries`, 'Chief Guests');
+      drawMetricTile(margin + 26 + col4W * 2, 'STAGE VIP SEATING', `${data.stageSeatingCount || 0} Chairs`, 'Dais Arrangement');
+      drawMetricTile(margin + 34 + col4W * 3, 'MEMENTOS', `${data.mementoCount || 0} Units`, 'Store Requisition');
 
       currentY += tileH + 7;
 

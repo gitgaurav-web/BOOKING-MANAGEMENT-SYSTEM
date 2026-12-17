@@ -64,6 +64,7 @@ export const BookingRequestPage: React.FC = () => {
   const [departmentId, setDepartmentId] = useState<string>('');
   const [participantCount, setParticipantCount] = useState<number>(100);
   const [guestCount, setGuestCount] = useState<number | ''>('');
+  const [stageSeatingCount, setStageSeatingCount] = useState<number | ''>('');
   const [mementoCount, setMementoCount] = useState<number | ''>('');
   const [coordinatorName, setCoordinatorName] = useState<string>(user?.name || '');
   const [contactNumber, setContactNumber] = useState<string>(user?.phone || '');
@@ -347,6 +348,14 @@ export const BookingRequestPage: React.FC = () => {
       errors.purpose = 'Purpose of reservation is required.';
     }
 
+    if (guestCount === '' || Number(guestCount) < 0 || !Number.isInteger(Number(guestCount))) {
+      errors.guestCount = 'Please enter the number of VIP Guests (enter 0 if none).';
+    }
+
+    if (stageSeatingCount === '' || Number(stageSeatingCount) < 0 || !Number.isInteger(Number(stageSeatingCount))) {
+      errors.stageSeatingCount = 'Please enter Stage & VIP Seating count (enter 0 if none).';
+    }
+
     if (!coordinatorName.trim()) {
       errors.coordinatorName = 'Coordinator name is required.';
     }
@@ -383,6 +392,8 @@ export const BookingRequestPage: React.FC = () => {
         eventName: 'Event Name / Title',
         departmentId: 'Host Department',
         purpose: 'Purpose of Reservation',
+        guestCount: 'No. of Guests (VIP Dignitaries)',
+        stageSeatingCount: 'No. of Seating on Stage (VIP Dais)',
         coordinatorName: 'Coordinator Name',
         contactNumber: 'Contact Phone Number',
         email: 'Official Email Address',
@@ -442,6 +453,7 @@ export const BookingRequestPage: React.FC = () => {
         departmentId: departmentId || null,
         participantCount: Number(participantCount) > 0 ? Number(participantCount) : 50,
         guestCount: Number(guestCount) || 0,
+        stageSeatingCount: Number(stageSeatingCount) || 0,
         mementoCount: Number(mementoCount) || 0,
         coordinatorName: coordinatorName.trim(),
         contactNumber: contactNumber.trim(),
@@ -1007,30 +1019,83 @@ export const BookingRequestPage: React.FC = () => {
           </h3>
 
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
                   <span>🎖️</span>
                   <span>No. of Guests (VIP Dignitaries)</span>
+                  <span className="text-rose-500 font-bold">*</span>
                 </label>
                 <input
+                  id="field-guestCount"
                   type="number"
                   min="0"
                   max="100"
-                  placeholder="e.g. 3"
+                  required
+                  placeholder="e.g. 3 (or 0)"
                   value={guestCount}
-                  onChange={(e) => setGuestCount(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  onChange={(e) => {
+                    setGuestCount(e.target.value === '' ? '' : Number(e.target.value));
+                    clearFieldError('guestCount');
+                  }}
+                  className={`w-full px-3.5 py-2 rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:outline-hidden transition ${
+                    fieldErrors.guestCount
+                      ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/10'
+                      : 'border-slate-300 dark:border-slate-700 focus:ring-blue-500'
+                  }`}
                 />
-                <span className="text-[11px] text-slate-400 mt-1 block">
-                  Total chief guests &amp; VIP dignitaries attending the function.
-                </span>
+                {fieldErrors.guestCount ? (
+                  <p className="text-[11px] text-rose-500 font-semibold mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{fieldErrors.guestCount}</span>
+                  </p>
+                ) : (
+                  <span className="text-[11px] text-slate-400 mt-1 block">
+                    Total chief guests &amp; VIP dignitaries attending.
+                  </span>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
+                  <span>🪑</span>
+                  <span>No. of Seating on Stage (VIP Dais)</span>
+                  <span className="text-rose-500 font-bold">*</span>
+                </label>
+                <input
+                  id="field-stageSeatingCount"
+                  type="number"
+                  min="0"
+                  max="100"
+                  required
+                  placeholder="e.g. 6 (or 0)"
+                  value={stageSeatingCount}
+                  onChange={(e) => {
+                    setStageSeatingCount(e.target.value === '' ? '' : Number(e.target.value));
+                    clearFieldError('stageSeatingCount');
+                  }}
+                  className={`w-full px-3.5 py-2 rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:outline-hidden transition ${
+                    fieldErrors.stageSeatingCount
+                      ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/10'
+                      : 'border-slate-300 dark:border-slate-700 focus:ring-blue-500'
+                  }`}
+                />
+                {fieldErrors.stageSeatingCount ? (
+                  <p className="text-[11px] text-rose-500 font-semibold mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{fieldErrors.stageSeatingCount}</span>
+                  </p>
+                ) : (
+                  <span className="text-[11px] text-slate-400 mt-1 block">
+                    No. of VIP chairs/seating required on stage dais.
+                  </span>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
                   <span>🏆</span>
-                  <span>No. of Mementos (Momento)</span>
+                  <span>No. of Mementos</span>
                 </label>
                 <input
                   type="number"
@@ -1039,10 +1104,10 @@ export const BookingRequestPage: React.FC = () => {
                   placeholder="e.g. 5"
                   value={mementoCount}
                   onChange={(e) => setMementoCount(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                 />
                 <span className="text-[11px] text-slate-400 mt-1 block">
-                  Number of mementos, shawls, and momentos required for guests.
+                  Mementos, shawls &amp; tokens required for guests.
                 </span>
               </div>
             </div>

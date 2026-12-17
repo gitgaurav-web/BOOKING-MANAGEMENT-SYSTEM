@@ -292,9 +292,10 @@ export const MyBookingsPage: React.FC = () => {
         doc.text(`${countVal}`, bx + 3.5, by + 12);
       };
 
-      renderCountBox(20, y, 52, 'Expected Attendees', `${selectedBooking.participantCount || 0} Persons`);
-      renderCountBox(76, y, 52, 'VIP Guests Count', `${selectedBooking.guestCount || 0} Dignitaries`);
-      renderCountBox(132, y, 58, 'Mementos (Momento)', `${selectedBooking.mementoCount || 0} Units`);
+      renderCountBox(20, y, 40, 'Attendees', `${selectedBooking.participantCount || 0}`);
+      renderCountBox(63, y, 40, 'VIP Guests', `${selectedBooking.guestCount || 0}`);
+      renderCountBox(106, y, 42, 'Stage Seating', `${selectedBooking.stageSeatingCount || 0} Chairs`);
+      renderCountBox(151, y, 39, 'Mementos', `${selectedBooking.mementoCount || 0} Units`);
 
       y += 20;
 
@@ -652,7 +653,7 @@ export const MyBookingsPage: React.FC = () => {
                 </div>
 
                 {/* Logistics & Dignitaries Count Row */}
-                <div className="grid grid-cols-3 gap-2.5 col-span-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 col-span-2">
                   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                     <span className="text-slate-400 block text-[10px]">Expected Attendees</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
@@ -666,7 +667,13 @@ export const MyBookingsPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                    <span className="text-slate-400 block text-[10px]">Mementos (Momento)</span>
+                    <span className="text-slate-400 block text-[10px]">Stage VIP Seating</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                      🪑 {selectedBooking.stageSeatingCount || 0}
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-400 block text-[10px]">Mementos</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
                       🏆 {selectedBooking.mementoCount || 0}
                     </span>

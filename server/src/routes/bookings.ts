@@ -129,6 +129,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
       endTime = '17:00',
       participantCount = 0,
       guestCount = 0,
+      stageSeatingCount = 0,
       mementoCount = 0,
       coordinatorName,
       contactNumber,
@@ -227,6 +228,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
       return;
     }
     const gCount = Math.max(0, parseInt(String(guestCount ?? 0), 10) || 0);
+    const sCount = Math.max(0, parseInt(String(stageSeatingCount ?? 0), 10) || 0);
     const mCount = Math.max(0, parseInt(String(mementoCount ?? 0), 10) || 0);
 
     // Validate Facility Hall Exists and is Active
@@ -445,6 +447,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
           endTime,
           participantCount: pCount,
           guestCount: gCount,
+          stageSeatingCount: sCount,
           mementoCount: mCount,
           requestedBy: user.name,
           coordinatorName: coordinatorName || user.name,
@@ -514,6 +517,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
       email: booking.email,
       participantCount: booking.participantCount,
       guestCount: booking.guestCount ?? 0,
+      stageSeatingCount: booking.stageSeatingCount ?? 0,
       mementoCount: booking.mementoCount ?? 0,
       purpose: booking.purpose,
       description: booking.description || undefined,
@@ -851,6 +855,7 @@ router.patch('/:id/approve', authenticate, requireIqacApprover, apiMutationRateL
       email: updated.email,
       participantCount: updated.participantCount,
       guestCount: updated.guestCount ?? 0,
+      stageSeatingCount: updated.stageSeatingCount ?? 0,
       mementoCount: updated.mementoCount ?? 0,
       purpose: updated.purpose,
       description: updated.description || undefined,
@@ -938,6 +943,7 @@ router.patch('/:id/reject', authenticate, requireIqacApprover, apiMutationRateLi
       email: updated.email,
       participantCount: updated.participantCount,
       guestCount: updated.guestCount ?? 0,
+      stageSeatingCount: updated.stageSeatingCount ?? 0,
       mementoCount: updated.mementoCount ?? 0,
       purpose: updated.purpose,
       description: updated.description || undefined,
@@ -1027,6 +1033,7 @@ router.patch('/:id/cancel', authenticate, apiMutationRateLimiter, async (req: Au
       email: updated.email,
       participantCount: updated.participantCount,
       guestCount: updated.guestCount ?? 0,
+      stageSeatingCount: updated.stageSeatingCount ?? 0,
       mementoCount: updated.mementoCount ?? 0,
       purpose: updated.purpose,
       description: updated.description || undefined,
@@ -1118,6 +1125,7 @@ router.patch('/:id/pending', authenticate, requireIqacApprover, apiMutationRateL
       email: updated.email,
       participantCount: updated.participantCount,
       guestCount: updated.guestCount ?? 0,
+      stageSeatingCount: updated.stageSeatingCount ?? 0,
       mementoCount: updated.mementoCount ?? 0,
       purpose: updated.purpose,
       description: updated.description || undefined,
@@ -1203,6 +1211,7 @@ router.put('/:id', authenticate, requireIqacApprover, apiMutationRateLimiter, as
       endTime = '17:00',
       participantCount,
       guestCount,
+      stageSeatingCount,
       mementoCount,
       coordinatorName,
       contactNumber,
@@ -1275,6 +1284,11 @@ router.put('/:id', authenticate, requireIqacApprover, apiMutationRateLimiter, as
       gCount = Math.max(0, parseInt(String(guestCount), 10) || 0);
     }
 
+    let sCount = existing.stageSeatingCount;
+    if (stageSeatingCount !== undefined) {
+      sCount = Math.max(0, parseInt(String(stageSeatingCount), 10) || 0);
+    }
+
     let mCount = existing.mementoCount;
     if (mementoCount !== undefined) {
       mCount = Math.max(0, parseInt(String(mementoCount), 10) || 0);
@@ -1319,6 +1333,7 @@ router.put('/:id', authenticate, requireIqacApprover, apiMutationRateLimiter, as
           endTime,
           participantCount: pCount,
           guestCount: gCount,
+          stageSeatingCount: sCount,
           mementoCount: mCount,
           coordinatorName: coordinatorName !== undefined ? coordinatorName : existing.coordinatorName,
           contactNumber: contactNumber !== undefined ? contactNumber : existing.contactNumber,

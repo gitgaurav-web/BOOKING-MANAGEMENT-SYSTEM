@@ -69,6 +69,7 @@ export interface Booking {
   endTime: string;
   participantCount: number;
   guestCount?: number;
+  stageSeatingCount?: number;
   mementoCount?: number;
   specialRequirements: string[];
   attachmentUrl?: string;

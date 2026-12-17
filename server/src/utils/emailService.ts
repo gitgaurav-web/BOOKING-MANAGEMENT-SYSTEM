@@ -187,6 +187,7 @@ export interface BookingEmailPayload {
   email?: string;
   participantCount?: number;
   guestCount?: number;
+  stageSeatingCount?: number;
   mementoCount?: number;
   purpose?: string;
   description?: string;
@@ -233,6 +234,7 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
     email = '',
     participantCount = 0,
     guestCount = 0,
+    stageSeatingCount = 0,
     mementoCount = 0,
     purpose = '',
     description = '',
@@ -264,6 +266,7 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
         email: email || to,
         participantCount,
         guestCount,
+        stageSeatingCount,
         mementoCount,
         purpose,
         description,
@@ -443,6 +446,10 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
             <tr>
               <td style="padding: 5px 0; color: #64748b;">Chief Guests & Dignitaries:</td>
               <td style="padding: 5px 0; font-weight: 700; color: #b45309;">🎖️ ${guestCount || 0} Dignitaries</td>
+            </tr>
+            <tr>
+              <td style="padding: 5px 0; color: #64748b;">Stage VIP Dais Seating:</td>
+              <td style="padding: 5px 0; font-weight: 700; color: #0369a1;">🪑 ${stageSeatingCount || 0} Chairs</td>
             </tr>
             <tr>
               <td style="padding: 5px 0; color: #64748b;">Mementos / Shawls:</td>
