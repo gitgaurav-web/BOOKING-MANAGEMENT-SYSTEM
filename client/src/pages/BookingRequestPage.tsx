@@ -16,7 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { apiRequest } from '../services/api';
+import { apiRequest, getAuthToken } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings, parseBookingTerms } from '../contexts/SettingsContext';
 import { Hall, Department } from '../types';
@@ -261,7 +261,7 @@ export const BookingRequestPage: React.FC = () => {
       const formData = new FormData();
       formData.append('file', file);
 
-      const token = localStorage.getItem('token');
+      const token = getAuthToken();
       const res = await fetch('/api/upload', {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},

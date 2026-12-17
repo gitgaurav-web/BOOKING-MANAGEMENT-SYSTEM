@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
@@ -17,17 +17,11 @@ import {
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const { user, login, loginWithGoogle, loginDemo } = useAuth();
+  const { user, login, loginWithGoogle, loginDemo, logout } = useAuth();
   const { settings } = useSettings();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect') || '/';
-
-  useEffect(() => {
-    if (user) {
-      navigate(redirect, { replace: true });
-    }
-  }, [user, navigate, redirect]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -246,6 +240,39 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {user && (
+        <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-3 shadow-xs">
+          <div className="flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-200">
+            <UserCheck className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
+            <div>
+              <p className="font-bold">Already signed in in this tab</p>
+              <p className="opacity-90 mt-0.5">
+                Active account: <strong>{user.name}</strong> ({user.email})
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate(redirect, { replace: true })}
+              className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer"
+            >
+              Continue to Portal &rarr;
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                setError(null);
+              }}
+              className="py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2.5 shadow-xs">

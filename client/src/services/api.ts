@@ -1,15 +1,31 @@
 const API_BASE = (import.meta.env.VITE_API_URL as string) || '/api';
 
+const TOKEN_KEY = 'token';
+
+// Session-scoped auth: isolates each browser tab/window and clears automatically on close.
 export function getAuthToken(): string | null {
-  return localStorage.getItem('token');
+  try {
+    if (localStorage.getItem(TOKEN_KEY)) {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage access restrictions
+  }
+  return sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function setAuthToken(token: string) {
-  localStorage.setItem('token', token);
+  sessionStorage.setItem(TOKEN_KEY, token);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {}
 }
 
 export function clearAuthToken() {
-  localStorage.removeItem('token');
+  sessionStorage.removeItem(TOKEN_KEY);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {}
 }
 
 export async function apiRequest<T = any>(
