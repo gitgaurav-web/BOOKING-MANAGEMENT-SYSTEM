@@ -4,6 +4,7 @@ import fs from 'fs';
 import { prisma } from '../prisma';
 import { generateBookingPdfBuffer, BookingPdfData } from './pdfGenerator';
 import { createIqacEmailActionToken, getPublicPortalUrl } from './iqacEmailAction';
+import { normalizeSpecialRequirements } from './requirementUtils';
 
 let transporter: Transporter | null = null;
 
@@ -372,18 +373,7 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
   }
 
   // Parse equipment list
-  let reqItems: string[] = [];
-  if (Array.isArray(specialRequirements)) {
-    reqItems = specialRequirements;
-  } else if (typeof specialRequirements === 'string') {
-    try {
-      const parsed = JSON.parse(specialRequirements);
-      if (Array.isArray(parsed)) reqItems = parsed;
-      else reqItems = [specialRequirements];
-    } catch {
-      reqItems = specialRequirements ? [specialRequirements] : [];
-    }
-  }
+  const reqItems = normalizeSpecialRequirements(specialRequirements);
 
   const sealPath = getSealImagePath();
 

@@ -201,40 +201,69 @@ export const BookingRequestPage: React.FC = () => {
     }
   };
 
+  const REQUIREMENT_CATEGORY_CHILDREN: Record<string, string[]> = {
+    Microphone: ['Handheld Cordless Mic', 'Collar / Lapel Mic', 'Podium Gooseneck Mic'],
+    'Audio System': ['Still Photography', 'HD Video Recording', 'Live Video Telecast', 'Stage Return Monitors', 'Recording'],
+    Projector: ['Stage HDMI Interface', 'Wireless Presentation Clicker', 'Dual Screen Display'],
+    'Stage Lighting': ['Stage Focus Lights', 'Dignitary Stage Chairs', 'Podium Stand & Banner Frame'],
+  };
+
+  const customCatalogItems = (settings.customEquipmentCatalog || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const buildCleanSpecialRequirements = (selected: string[], customText: string): string[] => {
+    const isOtherActive = selected.includes('Other');
+    const customCatalogSet = new Set(customCatalogItems.map((c) => c.toLowerCase()));
+
+    const cleaned: string[] = [];
+    const seen = new Set<string>();
+    const addUnique = (val: string) => {
+      const trimmed = val.trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      cleaned.push(trimmed);
+    };
+
+    for (const item of selected) {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      // Never leak bare 'Other' category toggle or unchecked custom catalog chips
+      if (lower === 'other') continue;
+      if (!isOtherActive && customCatalogSet.has(lower)) continue;
+
+      // Replace generic category wrapper if any specific child inside it was chosen
+      const children = REQUIREMENT_CATEGORY_CHILDREN[trimmed];
+      if (children && children.some((child) => selected.includes(child))) {
+        continue;
+      }
+
+      addUnique(trimmed);
+    }
+
+    if (isOtherActive && customText.trim()) {
+      addUnique(`Other: ${customText.trim()}`);
+    }
+
+    return cleaned;
+  };
+
+  const selectedRequirementsPreview = buildCleanSpecialRequirements(specialRequirements, otherCustomReq);
+
   const toggleRequirement = (req: string) => {
     if (specialRequirements.includes(req)) {
-      let subItemsToRemove: string[] = [req];
-      if (req === 'Microphone') {
-        subItemsToRemove = [
-          ...subItemsToRemove,
-          'Handheld Cordless Mic',
-          'Collar / Lapel Mic',
-          'Podium Gooseneck Mic',
-        ];
-      } else if (req === 'Audio System') {
-        subItemsToRemove = [
-          ...subItemsToRemove,
-          'Still Photography',
-          'HD Video Recording',
-          'Live Video Telecast',
-          'Stage Return Monitors',
-        ];
-      } else if (req === 'Projector') {
-        subItemsToRemove = [
-          ...subItemsToRemove,
-          'Stage HDMI Interface',
-          'Wireless Presentation Clicker',
-          'Dual Screen Display',
-        ];
-      } else if (req === 'Stage Lighting') {
-        subItemsToRemove = [
-          ...subItemsToRemove,
-          'Stage Focus Lights',
-          'Dignitary Stage Chairs',
-          'Podium Stand & Banner Frame',
-        ];
+      let itemsToRemove: string[] = [req];
+      if (REQUIREMENT_CATEGORY_CHILDREN[req]) {
+        itemsToRemove = [...itemsToRemove, ...REQUIREMENT_CATEGORY_CHILDREN[req]];
+      } else if (req === 'Other') {
+        itemsToRemove = [...itemsToRemove, ...customCatalogItems];
+        setOtherCustomReq('');
       }
-      setSpecialRequirements(specialRequirements.filter((r) => !subItemsToRemove.includes(r)));
+      setSpecialRequirements(specialRequirements.filter((r) => !itemsToRemove.includes(r)));
     } else {
       setSpecialRequirements([...specialRequirements, req]);
     }
@@ -435,10 +464,7 @@ export const BookingRequestPage: React.FC = () => {
 
     try {
       setSubmitting(true);
-      const finalSpecialRequirements = [...specialRequirements];
-      if (otherCustomReq.trim()) {
-        finalSpecialRequirements.push(`Other: ${otherCustomReq.trim()}`);
-      }
+      const finalSpecialRequirements = buildCleanSpecialRequirements(specialRequirements, otherCustomReq);
 
       const payload = {
         hallId,
@@ -1296,7 +1322,7 @@ export const BookingRequestPage: React.FC = () => {
             {/* 2. Audio & Video Recording Card with Sub-options */}
             <div
               className={`p-3.5 rounded-2xl border transition-all ${
-                specialRequirements.includes('Audio System') || specialRequirements.includes('Recording')
+                specialRequirements.includes('Audio System')
                   ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500/50'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
               }`}
@@ -1520,17 +1546,13 @@ export const BookingRequestPage: React.FC = () => {
               {specialRequirements.includes('Other') && (
                 <div className="mt-3 pt-2.5 border-t border-purple-200/60 dark:border-purple-900/60 space-y-2.5 animate-in fade-in zoom-in-95">
                   {/* Dynamic Catalog added by Super Admin */}
-                  {settings.customEquipmentCatalog && settings.customEquipmentCatalog.trim() && (
+                  {customCatalogItems.length > 0 && (
                     <div className="space-y-1.5 pb-1">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300 block">
                         Campus Admin Available Equipment:
                       </span>
                       <div className="flex flex-wrap gap-1.5">
-                        {settings.customEquipmentCatalog
-                          .split(',')
-                          .map((item) => item.trim())
-                          .filter(Boolean)
-                          .map((customItem) => {
+                        {customCatalogItems.map((customItem) => {
                             const isChecked = specialRequirements.includes(customItem);
                             return (
                               <button
@@ -1565,6 +1587,27 @@ export const BookingRequestPage: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="mt-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/40 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Selected for Gate Pass PDF ({selectedRequirementsPreview.length}):
+            </span>
+            {selectedRequirementsPreview.length > 0 ? (
+              selectedRequirementsPreview.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 border border-blue-200 dark:border-blue-800"
+                >
+                  <span>✓</span>
+                  <span>{item}</span>
+                </span>
+              ))
+            ) : (
+              <span className="text-xs text-slate-500 dark:text-slate-400 italic">
+                None selected — no equipment items will be added to the PDF.
+              </span>
+            )}
           </div>
 
           <div className="mt-4">

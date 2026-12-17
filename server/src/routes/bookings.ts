@@ -8,6 +8,7 @@ import { isValidStrictIsoDate, getLocalIsoDate, getLocalTime, isValidStrictTime 
 import { sendBookingNotificationEmail } from '../utils/emailService';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 import { verifyIqacEmailActionToken } from '../utils/iqacEmailAction';
+import { normalizeSpecialRequirements } from '../utils/requirementUtils';
 import {
   executeApproveBooking,
   executeRejectBooking,
@@ -460,7 +461,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
           coordinatorName: coordinatorName || user.name,
           contactNumber,
           email,
-          specialRequirements: typeof specialRequirements === 'string' ? specialRequirements : JSON.stringify(specialRequirements || []),
+          specialRequirements: JSON.stringify(normalizeSpecialRequirements(specialRequirements)),
           attachmentUrl: attachmentUrl || null,
           additionalNotes,
           status: initialStatus,
@@ -535,7 +536,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
 
     res.status(201).json({
       ...booking,
-      specialRequirements: JSON.parse(booking.specialRequirements || '[]'),
+      specialRequirements: normalizeSpecialRequirements(booking.specialRequirements),
       message: isIqac
         ? 'Booking created and confirmed successfully.'
         : 'Booking request submitted successfully. Waiting for IQAC approval.',
@@ -622,7 +623,7 @@ router.get('/my-bookings', authenticate, async (req: AuthRequest, res: Response)
 
     const parsed = bookings.map((b) => ({
       ...b,
-      specialRequirements: JSON.parse(b.specialRequirements || '[]'),
+      specialRequirements: normalizeSpecialRequirements(b.specialRequirements),
     }));
 
     res.json(parsed);
@@ -722,7 +723,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
         email: showPrivate ? b.email : 'Protected',
         attachmentUrl: showPrivate ? b.attachmentUrl : null,
         user: showPrivate ? b.user : { name: b.requestedBy, email: 'Protected', phone: 'Protected' },
-        specialRequirements: JSON.parse(b.specialRequirements || '[]'),
+        specialRequirements: normalizeSpecialRequirements(b.specialRequirements),
       };
     });
 
@@ -895,7 +896,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promis
       user: showPrivate
         ? booking.user
         : { id: booking.user?.id, name: booking.requestedBy, email: 'Protected', phone: 'Protected' },
-      specialRequirements: JSON.parse(booking.specialRequirements || '[]'),
+      specialRequirements: normalizeSpecialRequirements(booking.specialRequirements),
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to retrieve booking.' });
@@ -916,7 +917,7 @@ router.patch('/:id/approve', authenticate, requireIqacApprover, apiMutationRateL
 
     res.json({
       ...updated,
-      specialRequirements: JSON.parse(updated.specialRequirements || '[]'),
+      specialRequirements: normalizeSpecialRequirements(updated.specialRequirements),
       message: 'Booking confirmed successfully.',
     });
   } catch (error: any) {
@@ -1182,7 +1183,7 @@ router.patch('/:id/notes', authenticate, requireIqacApprover, apiMutationRateLim
 
     res.json({
       ...updated,
-      specialRequirements: JSON.parse(updated.specialRequirements || '[]'),
+      specialRequirements: normalizeSpecialRequirements(updated.specialRequirements),
       message: 'Admin notice updated successfully.',
     });
   } catch (error) {
@@ -1335,7 +1336,7 @@ router.put('/:id', authenticate, requireIqacApprover, apiMutationRateLimiter, as
           contactNumber: contactNumber !== undefined ? contactNumber : existing.contactNumber,
           email: email !== undefined ? email : existing.email,
           specialRequirements: specialRequirements !== undefined
-            ? (typeof specialRequirements === 'string' ? specialRequirements : JSON.stringify(specialRequirements || []))
+            ? JSON.stringify(normalizeSpecialRequirements(specialRequirements))
             : existing.specialRequirements,
           adminNotes: adminNotes !== undefined ? adminNotes : existing.adminNotes,
           status: targetStatus,
@@ -1350,7 +1351,7 @@ router.put('/:id', authenticate, requireIqacApprover, apiMutationRateLimiter, as
 
     res.json({
       ...updated,
-      specialRequirements: JSON.parse(updated.specialRequirements || '[]'),
+      specialRequirements: normalizeSpecialRequirements(updated.specialRequirements),
     });
   } catch (error: any) {
     if (error.message && error.message.startsWith('CONFLICT:')) {

@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import path from 'path';
 import fs from 'fs';
+import { normalizeSpecialRequirements } from './requirementUtils';
 
 export interface BookingPdfData {
   bookingId: string;
@@ -504,21 +505,40 @@ export async function generateBookingPdfBuffer(data: BookingPdfData): Promise<Bu
       // ==========================================
       // 8. TECHNICAL AV & ESTATE REQUISITIONS (TAGS/BADGES)
       // ==========================================
-      let reqList: string[] = [];
-      if (Array.isArray(data.specialRequirements)) {
-        reqList = data.specialRequirements;
-      } else if (typeof data.specialRequirements === 'string') {
-        try {
-          const parsed = JSON.parse(data.specialRequirements);
-          if (Array.isArray(parsed)) reqList = parsed;
-          else reqList = [data.specialRequirements];
-        } catch {
-          reqList = data.specialRequirements ? [data.specialRequirements] : [];
-        }
-      }
+      const reqList = normalizeSpecialRequirements(data.specialRequirements);
 
       if (reqList.length > 0) {
-        const reqCardH = 32;
+        doc.font('Helvetica-Bold').fontSize(7);
+        const startX = margin + 18;
+        const maxRightX = margin + contentWidth - 18;
+        const maxTagW = maxRightX - startX;
+        const tagH = 13;
+        const tagGapX = 6;
+        const rowGapY = 17;
+
+        const rows: { label: string; width: number }[][] = [[]];
+        let cursorX = startX;
+
+        reqList.forEach((reqItem) => {
+          let label = reqItem;
+          let tagW = doc.widthOfString(label) + 12;
+          if (tagW > maxTagW) {
+            while (label.length > 4 && doc.widthOfString(`${label}...`) + 12 > maxTagW) {
+              label = label.slice(0, -1);
+            }
+            label = `${label.trimEnd()}...`;
+            tagW = doc.widthOfString(label) + 12;
+          }
+
+          if (rows[rows.length - 1].length > 0 && cursorX + tagW > maxRightX) {
+            rows.push([]);
+            cursorX = startX;
+          }
+          rows[rows.length - 1].push({ label, width: tagW });
+          cursorX += tagW + tagGapX;
+        });
+
+        const reqCardH = Math.max(32, 18 + rows.length * rowGapY);
         doc
           .roundedRect(margin + 10, currentY, contentWidth - 20, reqCardH, 5)
           .fillColor('#eff6ff')
@@ -532,27 +552,21 @@ export async function generateBookingPdfBuffer(data: BookingPdfData): Promise<Bu
           .fillColor('#1d4ed8')
           .text('TECHNICAL AV & EQUIPMENT REQUISITIONS FOR STORES / ESTATE:', margin + 18, currentY + 5);
 
-        // Render neat tags / pills
-        let tagX = margin + 18;
-        const tagY = currentY + 14;
         doc.font('Helvetica-Bold').fontSize(7);
-
-        reqList.forEach((reqItem) => {
-          const cleanItem = String(reqItem).trim();
-          if (!cleanItem) return;
-          const tagW = doc.widthOfString(cleanItem) + 12;
-
-          if (tagX + tagW < margin + contentWidth - 24) {
+        rows.forEach((row, rowIdx) => {
+          let tagX = startX;
+          const tagY = currentY + 14 + rowIdx * rowGapY;
+          row.forEach((pill) => {
             doc
-              .roundedRect(tagX, tagY, tagW, 13, 3)
+              .roundedRect(tagX, tagY, pill.width, tagH, 3)
               .fillColor('#ffffff')
               .strokeColor('#93c5fd')
               .lineWidth(0.6)
               .fillAndStroke();
 
-            doc.fillColor('#1e40af').text(cleanItem, tagX + 6, tagY + 3);
-            tagX += tagW + 6;
-          }
+            doc.fillColor('#1e40af').text(pill.label, tagX + 6, tagY + 3);
+            tagX += pill.width + tagGapX;
+          });
         });
 
         currentY += reqCardH + 6;

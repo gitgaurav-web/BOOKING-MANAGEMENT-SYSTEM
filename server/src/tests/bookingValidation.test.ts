@@ -138,5 +138,85 @@ test('Past Date Rejection: Booking requests for yesterday or earlier dates are s
   assert.strictEqual(isPast(today, today), false, 'Today is not in the past');
 });
 
+test('Special Requirements: Strict filtering strips unselected parent wrappers and bare Other tokens', async () => {
+  const { normalizeSpecialRequirements } = await import('../utils/requirementUtils');
+
+  assert.deepStrictEqual(normalizeSpecialRequirements(null), []);
+  assert.deepStrictEqual(normalizeSpecialRequirements('[]'), []);
+  assert.deepStrictEqual(normalizeSpecialRequirements(['Other', 'Other:   ', '  ']), []);
+
+  // Selecting child option must drop generic parent wrapper and bare 'Other'
+  assert.deepStrictEqual(
+    normalizeSpecialRequirements(['Microphone', 'Handheld Cordless Mic', 'Other', 'AC']),
+    ['Handheld Cordless Mic', 'AC']
+  );
+
+  // JSON string stored in DB behaves identically and deduplicates case-insensitively
+  assert.deepStrictEqual(
+    normalizeSpecialRequirements(
+      JSON.stringify(['Audio System', 'Still Photography', 'still photography', 'Other: Tripod Stand'])
+    ),
+    ['Still Photography', 'Other: Tripod Stand']
+  );
+
+  // Explicit parent selection with no children stays intact
+  assert.deepStrictEqual(normalizeSpecialRequirements(['Projector', 'Internet']), ['Projector', 'Internet']);
+});
+
+test('PDF Generator: Renders clean Gate Pass PDF with 0 requirements or multi-row wrapped requirements', async () => {
+  const { generateBookingPdfBuffer } = await import('../utils/pdfGenerator');
+
+  const baseData = {
+    bookingId: 'BK-2026-9001',
+    eventName: 'Annual Technical Symposium',
+    hallName: 'AV Hall',
+    hallLocation: 'Main Block',
+    departmentName: 'CSE',
+    bookingDate: '2026-12-20',
+    startTime: '09:00',
+    endTime: '17:00',
+    bookingType: 'FULL_DAY',
+    status: 'APPROVED',
+    coordinatorName: 'Dr. Test Faculty',
+    contactNumber: '9876543210',
+    email: 'faculty@sairamce.edu.in',
+    participantCount: 120,
+    guestCount: 2,
+    stageSeatingCount: 4,
+    mementoCount: 2,
+  };
+
+  const emptyReqPdf = await generateBookingPdfBuffer({
+    ...baseData,
+    specialRequirements: ['Other', '   '],
+  });
+  assert.strictEqual(emptyReqPdf.subarray(0, 5).toString('utf8'), '%PDF-');
+
+  const multiRowReqPdf = await generateBookingPdfBuffer({
+    ...baseData,
+    specialRequirements: [
+      'Microphone',
+      'Handheld Cordless Mic',
+      'Collar / Lapel Mic',
+      'Audio System',
+      'Still Photography',
+      'HD Video Recording',
+      'Live Video Telecast',
+      'Projector',
+      'Wireless Presentation Clicker',
+      'AC',
+      'Internet',
+      'Other',
+      'Other: Additional Podium Water Dispensers',
+    ],
+  });
+  assert.strictEqual(multiRowReqPdf.subarray(0, 5).toString('utf8'), '%PDF-');
+  assert.strictEqual(
+    multiRowReqPdf.length > emptyReqPdf.length,
+    true,
+    'Multi-row requirements box should produce larger PDF payload than omitted requirements'
+  );
+});
+
 
 
