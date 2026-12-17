@@ -81,7 +81,7 @@ export const HomePage: React.FC = () => {
       image: resolvedAvHallImage,
       alt: 'Sir M. Visvesvaraya AV Hall - Seating & Media View',
       stats: [
-        { label: 'Capacity', value: `${avHall?.capacity || 150} Seats`, color: 'text-amber-400' },
+        { label: 'Capacity', value: `${avHall?.capacity || 125} Seats`, color: 'text-amber-400' },
         { label: 'Video Conf', value: 'HD / 4K', color: 'text-emerald-400' },
         { label: 'Climate', value: 'Split AC', color: 'text-blue-400' },
       ],

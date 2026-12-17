@@ -242,6 +242,7 @@ async function main() {
       name: 'Sir M. Visvesvaraya AV Hall',
       location: 'Science & Innovation Block, Ground Floor',
       description: 'Dedicated ICT-enabled Audio-Visual Hall inaugurated for department technical workshops, webinars, interactive seminars, and hybrid conferencing.',
+      capacity: 125,
       image: '/images/av-hall.jpg',
     },
     create: {
@@ -249,7 +250,7 @@ async function main() {
       code: 'AV-HALL-01',
       description: 'Dedicated ICT-enabled Audio-Visual Hall inaugurated for department technical workshops, webinars, interactive seminars, and hybrid conferencing.',
       location: 'Science & Innovation Block, Ground Floor',
-      capacity: 150,
+      capacity: 125,
       image: '/images/av-hall.jpg',
       facilities: JSON.stringify([
         'Dual Interactive Touch Smartboards',

@@ -182,7 +182,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         code: 'AV-HALL-02',
         location: 'Engineering Media Center, Ground Floor',
         description: 'Advanced multimedia presentation and interactive lecture theatre equipped with smart displays, acoustic baffling, and hybrid video conferencing infrastructure.',
-        capacity: 150,
+        capacity: 125,
         image: '/images/av-hall.jpg',
         facilities: JSON.stringify([
           'Interactive Smart Display / 4K Screen',
