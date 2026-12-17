@@ -23,6 +23,21 @@ async function main() {
     { name: 'Electrical & Electronics Engineering', code: 'EEE', description: 'Department of Electrical & Electronics' },
     { name: 'Mechanical Engineering', code: 'MECH', description: 'Department of Mechanical Engineering' },
     { name: 'CSE (IoT & CyberSecurity with Blockchain)', code: 'CSE-CY', description: 'Department of Cyber Security and IoT' },
+    { name: 'Department of Science & Humanities', code: 'S&H', description: 'Department of Science & Humanities' },
+    { name: 'Department of Physical Education', code: 'PED', description: 'Department of Physical Education & Sports' },
+    { name: 'Library', code: 'LIB', description: 'Central Library & Information Center' },
+    { name: 'IQAC', code: 'IQAC', description: 'Internal Quality Assurance Cell' },
+    { name: 'Alumni Association', code: 'ALUMNI', description: 'SSCE Alumni Association Cell' },
+    { name: 'Administrative Office', code: 'ADMIN', description: 'Campus Administrative Office' },
+    { name: 'NSS', code: 'NSS', description: 'National Service Scheme (NSS) Unit' },
+    { name: 'SCOUTS', code: 'SCOUTS', description: 'Scouts & Guides Campus Wing' },
+    { name: 'Sports', code: 'SPORTS', description: 'Campus Sports & Athletics Unit' },
+    { name: 'Transport', code: 'TRANS', description: 'Institutional Transport Office' },
+    { name: 'Admission Cell', code: 'ADMIT', description: 'Admissions & Counselling Cell' },
+    { name: 'CAR', code: 'CAR', description: 'Center for Academic Research (CAR)' },
+    { name: 'Innovation Center- SLMIC', code: 'SLMIC', description: 'Sri Leo Muthu Innovation Center (SLMIC)' },
+    { name: 'Incubation Cell', code: 'INCUB', description: 'Technology Business & Startup Incubation Cell' },
+    { name: 'TAP Cell', code: 'TAP', description: 'Training & Placement (TAP) Cell' },
   ];
 
   const departments: Record<string, any> = {};
