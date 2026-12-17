@@ -1589,7 +1589,7 @@ export const BookingRequestPage: React.FC = () => {
               </label>
               </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
-              Upload signed approval letter from HOD, Dean, or Principal if available (PDF, JPG, PNG, DOC — <strong className="text-slate-700 dark:text-slate-200">strict max 1 MB</strong>). Compress files under 1 MB and verify clarity yourself before uploading. <span className="font-medium text-slate-700 dark:text-slate-300">Aap bina letter upload kiye bhi form submit kar sakte hain.</span>
+              Upload signed approval letter from HOD, Dean, or Principal if available (Optional — PDF, JPG, PNG, DOC, <strong className="text-slate-700 dark:text-slate-200">strict max 1 MB</strong>). Compress files under 1 MB and verify clarity yourself before uploading.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <input
