@@ -20,6 +20,8 @@ import {
   useSettings,
   DEFAULT_BOOKING_TERMS,
   parseBookingTerms,
+  DEFAULT_BOOKING_PURPOSES,
+  parseBookingPurposes,
   DEFAULT_EMAIL_SETTINGS,
   parseEmailGuidelines,
 } from '../../contexts/SettingsContext';
@@ -42,7 +44,7 @@ const SECTION_TABS: Array<{ id: SettingsSectionTab; label: string; icon: React.C
   { id: 'IDENTITY', label: '1. Identity & Domain', icon: ShieldCheck },
   { id: 'RULES', label: '2. Booking Rules & Alerts', icon: Settings },
   { id: 'HALLS', label: '3. Halls & Seats', icon: Building2 },
-  { id: 'CATALOG_TERMS', label: '4. Equipment & Terms', icon: FileText },
+  { id: 'CATALOG_TERMS', label: '4. Equipment, Purposes & Terms', icon: FileText },
   { id: 'EMAIL', label: '5. Email & Preview', icon: Mail },
   { id: 'ARCHIVE', label: '6. Google Drive Archive', icon: CloudUpload },
 ];
@@ -167,11 +169,18 @@ export const AdminSettingsPage: React.FC = () => {
   };
 
   const currentTermsList = parseBookingTerms(settings.bookingTermsAndConditions);
+  const currentPurposesList = parseBookingPurposes(settings.bookingPurposesCatalog);
   const currentGuidelinesList = parseEmailGuidelines(settings.emailFacultyGuidelines);
 
   const handleResetTerms = () => {
     if (window.confirm('Restore default institutional Terms & Conditions?')) {
       handleChange('bookingTermsAndConditions', JSON.stringify(DEFAULT_BOOKING_TERMS));
+    }
+  };
+
+  const handleResetPurposes = () => {
+    if (window.confirm('Restore default Booking Purpose dropdown options?')) {
+      handleChange('bookingPurposesCatalog', JSON.stringify(DEFAULT_BOOKING_PURPOSES));
     }
   };
 
@@ -660,6 +669,42 @@ export const AdminSettingsPage: React.FC = () => {
                 accentColor="purple"
                 onChange={(updated) => handleChange('bookingTermsAndConditions', JSON.stringify(updated))}
                 onResetDefault={handleResetTerms}
+              />
+            </section>
+
+            {/* SECTION 4C: Booking Purpose Dropdown Options (IQAC Exclusive) */}
+            <section className="xl:col-span-2 p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+                    Section 4C &bull; IQAC Exclusive
+                  </span>
+                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    Purpose of Reservation Dropdown Options
+                  </h2>
+                </div>
+                <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              </div>
+
+              {!isSuperAdmin && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Only Super Admin (IQAC) can modify booking purpose dropdown options.</span>
+                </div>
+              )}
+
+              <OrderedRuleList
+                title="Booking Form Purpose Options"
+                subtitle="Faculty select one purpose from this dropdown (e.g. Seminar/Workshop, FDP, SDP, Alumni Meet). Click Save Settings after editing."
+                badgeText={`${currentPurposesList.length} Purposes Active`}
+                items={currentPurposesList}
+                canEdit={isSuperAdmin}
+                inputLabel="Add New Purpose Option"
+                inputPlaceholder="e.g. Hackathon, Placement Drive, Academic Council Meeting..."
+                addButtonLabel="Add Purpose"
+                accentColor="blue"
+                onChange={(updated) => handleChange('bookingPurposesCatalog', JSON.stringify(updated))}
+                onResetDefault={handleResetPurposes}
               />
             </section>
           </div>

@@ -21,6 +21,22 @@ export const DEFAULT_BOOKING_TERMS = [
   'The hosting department is responsible for ensuring that all participants follow these rules.',
 ];
 
+export const DEFAULT_BOOKING_PURPOSES = [
+  'Faculty meeting',
+  'Staff meeting',
+  'Alumni Meet',
+  'Student Induction Program',
+  'Orientation',
+  'Seminar/Workshop',
+  'Conference',
+  'Guest Lecture',
+  'Handson Training',
+  'SDP',
+  'FDP',
+  'Club activity',
+  'Other',
+];
+
 export const DEFAULT_EMAIL_GUIDELINES = [
   'Entry Pass: Please present the attached PDF Gate Pass at the campus security gate and hall entrance.',
   'Keys & AV Setup: Collect the hall key and verify equipment with the Store & Estate Office before your program starts.',
@@ -66,6 +82,7 @@ export const ALLOWED_SETTING_KEYS = new Set([
   'iqacNotificationEmail',
   'storeNotificationEmail',
   'bookingTermsAndConditions',
+  'bookingPurposesCatalog',
   ...EMAIL_SETTING_KEYS,
 ]);
 
@@ -94,6 +111,7 @@ router.get('/', async (_req: Request, res: Response): Promise<void> => {
       iqacNotificationEmail: 'iqac@sairamce.edu.in',
       storeNotificationEmail: 'store@sairamce.edu.in',
       bookingTermsAndConditions: JSON.stringify(DEFAULT_BOOKING_TERMS),
+      bookingPurposesCatalog: JSON.stringify(DEFAULT_BOOKING_PURPOSES),
       emailHeaderTitle: 'SRI SAIRAM COLLEGE OF ENGINEERING',
       emailHeaderSubtitle: 'Central Facilities Office • Official Campus Reservation Service',
       emailApprovedHeadline: 'Your Facility Reservation is Confirmed!',
@@ -146,34 +164,39 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
       }
     }
 
-    // 1.1 Super Admin only permission check for bookingTermsAndConditions
-    if (updates.bookingTermsAndConditions !== undefined) {
+    // 1.1 Super Admin only permission check for list-based institutional catalogs (Terms & Purposes)
+    const superAdminArrayKeys: Array<{ key: string; label: string }> = [
+      { key: 'bookingTermsAndConditions', label: 'Facility Booking Terms & Conditions' },
+      { key: 'bookingPurposesCatalog', label: 'Booking Purpose Dropdown Options' },
+    ];
+    for (const { key, label } of superAdminArrayKeys) {
+      if (updates[key] === undefined) continue;
       if (req.user?.role !== 'SUPER_ADMIN') {
         res.status(403).json({
-          error: 'Permission Denied: Only Super Admin (IQAC) is authorized to modify Facility Booking Terms & Conditions.',
+          error: `Permission Denied: Only Super Admin (IQAC) is authorized to modify ${label}.`,
         });
         return;
       }
 
       try {
-        const parsed = typeof updates.bookingTermsAndConditions === 'string'
-          ? JSON.parse(updates.bookingTermsAndConditions)
-          : updates.bookingTermsAndConditions;
+        const parsed = typeof updates[key] === 'string'
+          ? JSON.parse(updates[key])
+          : updates[key];
 
         if (!Array.isArray(parsed) || parsed.length === 0) {
-          res.status(400).json({ error: 'bookingTermsAndConditions must be a non-empty array of rules.' });
+          res.status(400).json({ error: `${key} must be a non-empty array.` });
           return;
         }
 
         const cleaned = parsed.map((item: any) => String(item).trim()).filter(Boolean);
         if (cleaned.length === 0) {
-          res.status(400).json({ error: 'At least one valid term or condition rule is required.' });
+          res.status(400).json({ error: `At least one valid entry is required for ${key}.` });
           return;
         }
 
-        updates.bookingTermsAndConditions = JSON.stringify(cleaned);
+        updates[key] = JSON.stringify(cleaned);
       } catch {
-        res.status(400).json({ error: 'Invalid format for bookingTermsAndConditions. Must be a valid JSON array of strings.' });
+        res.status(400).json({ error: `Invalid format for ${key}. Must be a valid JSON array of strings.` });
         return;
       }
     }

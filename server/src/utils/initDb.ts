@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { DEFAULT_BOOKING_TERMS, DEFAULT_EMAIL_GUIDELINES } from '../routes/settings';
+import { DEFAULT_BOOKING_PURPOSES, DEFAULT_BOOKING_TERMS, DEFAULT_EMAIL_GUIDELINES } from '../routes/settings';
 
 const prisma = new PrismaClient();
 const WEAK_DEFAULT_PASSWORDS = new Set(['admin123', 'superadmin123', 'faculty123', 'password', '12345678']);
@@ -245,6 +245,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
       iqacNotificationEmail: 'iqac@sairamce.edu.in',
       storeNotificationEmail: 'store@sairamce.edu.in',
       bookingTermsAndConditions: JSON.stringify(DEFAULT_BOOKING_TERMS),
+      bookingPurposesCatalog: JSON.stringify(DEFAULT_BOOKING_PURPOSES),
       emailHeaderTitle: 'SRI SAIRAM COLLEGE OF ENGINEERING',
       emailHeaderSubtitle: 'Central Facilities Office • Official Campus Reservation Service',
       emailApprovedHeadline: 'Your Facility Reservation is Confirmed!',

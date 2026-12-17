@@ -22,6 +22,7 @@ export interface SystemSettings {
   iqacNotificationEmail?: string;
   storeNotificationEmail?: string;
   bookingTermsAndConditions?: string;
+  bookingPurposesCatalog?: string;
   googleClientId?: string;
   // Super Admin Email Customization
   emailHeaderTitle?: string;
@@ -54,6 +55,22 @@ export const DEFAULT_BOOKING_TERMS: string[] = [
   'The hosting department is responsible for ensuring that all participants follow these rules.',
 ];
 
+export const DEFAULT_BOOKING_PURPOSES: string[] = [
+  'Faculty meeting',
+  'Staff meeting',
+  'Alumni Meet',
+  'Student Induction Program',
+  'Orientation',
+  'Seminar/Workshop',
+  'Conference',
+  'Guest Lecture',
+  'Handson Training',
+  'SDP',
+  'FDP',
+  'Club activity',
+  'Other',
+];
+
 export const DEFAULT_EMAIL_GUIDELINES: string[] = [
   'Entry Pass: Please present the attached PDF Gate Pass at the campus security gate and hall entrance.',
   'Keys & AV Setup: Collect the hall key and verify equipment with the Store & Estate Office before your program starts.',
@@ -78,23 +95,8 @@ export const DEFAULT_EMAIL_SETTINGS = {
   emailFooterLine2: 'Sai Leo Nagar, Guddanahalli Village, Anekal, Bengaluru, Karnataka • Helpdesk: facilities@sairamce.edu.in',
 };
 
-export const parseBookingTerms = (termsString?: string): string[] => {
-  if (!termsString) return DEFAULT_BOOKING_TERMS;
-  try {
-    const parsed = JSON.parse(termsString);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      const cleaned = parsed.map((item) => String(item).trim()).filter(Boolean);
-      if (cleaned.length > 0) return cleaned;
-    }
-  } catch {
-    const lines = termsString.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (lines.length > 0) return lines;
-  }
-  return DEFAULT_BOOKING_TERMS;
-};
-
-export const parseEmailGuidelines = (raw?: string): string[] => {
-  if (!raw) return DEFAULT_EMAIL_GUIDELINES;
+function parseStringList(raw: string | undefined, fallback: string[]): string[] {
+  if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
@@ -105,8 +107,17 @@ export const parseEmailGuidelines = (raw?: string): string[] => {
     const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
     if (lines.length > 0) return lines;
   }
-  return DEFAULT_EMAIL_GUIDELINES;
-};
+  return fallback;
+}
+
+export const parseBookingTerms = (termsString?: string): string[] =>
+  parseStringList(termsString, DEFAULT_BOOKING_TERMS);
+
+export const parseBookingPurposes = (purposesString?: string): string[] =>
+  parseStringList(purposesString, DEFAULT_BOOKING_PURPOSES);
+
+export const parseEmailGuidelines = (raw?: string): string[] =>
+  parseStringList(raw, DEFAULT_EMAIL_GUIDELINES);
 
 const defaultSettings: SystemSettings = {
   siteName: 'Sri Sairam College Facility Booking Portal',

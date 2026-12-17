@@ -150,8 +150,8 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
       return;
     }
 
-    if (typeof purpose !== 'string' || purpose.trim().length < 5 || purpose.trim().length > 400) {
-      res.status(400).json({ error: 'Purpose must be between 5 and 400 characters.' });
+    if (typeof purpose !== 'string' || purpose.trim().length < 2 || purpose.trim().length > 400) {
+      res.status(400).json({ error: 'Purpose must be between 2 and 400 characters.' });
       return;
     }
 
