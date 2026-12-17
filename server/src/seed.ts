@@ -198,6 +198,7 @@ async function main() {
       name: 'Leo Muthu Central Seminar Hall',
       location: 'Administrative & Academic Block, 2nd Floor',
       description: 'Well-acoustic premier auditorium named in honor of Founder Chairman MJF. Ln. Leo Muthu. Outfitted for state and national conferences, convocations, project expos, and academic symposiums.',
+      capacity: 600,
       image: '/images/seminar-hall-stage.jpg',
     },
     create: {
@@ -205,7 +206,7 @@ async function main() {
       code: 'SEMINAR-HALL-01',
       description: 'Well-acoustic premier auditorium named in honor of Founder Chairman MJF. Ln. Leo Muthu. Outfitted for state and national conferences, convocations, project expos, and academic symposiums.',
       location: 'Administrative & Academic Block, 2nd Floor',
-      capacity: 350,
+      capacity: 600,
       image: '/images/seminar-hall-stage.jpg',
       facilities: JSON.stringify([
         'Full HD Ceiling Projector',

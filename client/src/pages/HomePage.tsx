@@ -51,7 +51,7 @@ export const HomePage: React.FC = () => {
       image: '/images/seminar-hall-stage.jpg',
       alt: 'Leo Muthu Central Seminar Hall - Stage View',
       stats: [
-        { label: 'Capacity', value: `${seminarHall?.capacity || 350} Seats`, color: 'text-amber-400' },
+        { label: 'Capacity', value: `${seminarHall?.capacity || 600} Seats`, color: 'text-amber-400' },
         { label: 'Smart AV', value: 'Enabled', color: 'text-emerald-400' },
         { label: 'Central AC', value: '24/7', color: 'text-blue-400' },
       ],
@@ -66,7 +66,7 @@ export const HomePage: React.FC = () => {
       image: '/images/seminar-hall-seating.jpg',
       alt: 'Leo Muthu Central Seminar Hall - Seating View',
       stats: [
-        { label: 'Capacity', value: `${seminarHall?.capacity || 350} Seats`, color: 'text-amber-400' },
+        { label: 'Capacity', value: `${seminarHall?.capacity || 600} Seats`, color: 'text-amber-400' },
         { label: 'Smart AV', value: 'Enabled', color: 'text-emerald-400' },
         { label: 'Central AC', value: '24/7', color: 'text-blue-400' },
       ],
@@ -153,7 +153,7 @@ export const HomePage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 col-span-2 sm:col-span-1">
                 <Users className="h-4 w-4 text-amber-400 shrink-0" />
-                <span>Up to 500+ Seating Capacity</span>
+                <span>Up to 600 Seating Capacity</span>
               </div>
             </div>
           </div>

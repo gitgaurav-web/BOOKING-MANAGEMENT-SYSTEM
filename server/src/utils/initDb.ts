@@ -142,7 +142,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         code: 'SEMINAR-HALL-01',
         location: 'Administrative & Academic Block, 2nd Floor',
         description: 'Well-acoustic premier auditorium named in honor of Founder Chairman MJF. Ln. Leo Muthu. Outfitted for state and national conferences, convocations, project expos, and academic symposiums.',
-        capacity: 350,
+        capacity: 600,
         image: '/images/seminar-hall-stage.jpg',
         facilities: JSON.stringify([
           'Acoustic Audio System',
@@ -196,6 +196,18 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         image: { contains: 'unsplash.com' },
       },
       data: { image: '/images/av-hall.jpg' },
+    });
+
+    // Ensure Leo Muthu Central Seminar Hall uses official 600 seating capacity
+    await prisma.hall.updateMany({
+      where: {
+        OR: [
+          { code: 'SEMINAR-HALL-01' },
+          { name: { contains: 'Leo Muthu' } },
+        ],
+        capacity: 350,
+      },
+      data: { capacity: 600 },
     });
 
     // 4. Default Institutional Settings, Rules & Regulations (creates missing keys without overwriting admin edits)
