@@ -7,6 +7,13 @@ import { logActivity, createNotification } from '../utils/helpers';
 import { isValidStrictIsoDate, getLocalIsoDate, getLocalTime, isValidStrictTime } from '../utils/dateValidation';
 import { sendBookingNotificationEmail } from '../utils/emailService';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
+import { verifyIqacEmailActionToken } from '../utils/iqacEmailAction';
+import {
+  executeApproveBooking,
+  executeRejectBooking,
+  resolveIqacActorUserId,
+  WorkflowError,
+} from '../services/bookingWorkflowService';
 
 const router = Router();
 
@@ -497,6 +504,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
 
     // Trigger Outbound Email Notification with Attached PDF Gate Pass
     sendBookingNotificationEmail({
+      bookingDbId: booking.id,
       to: booking.email || user.email,
       facultyEmail: user.email,
       recipientName: booking.coordinatorName || booking.requestedBy || user.name,
@@ -725,6 +733,133 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
   }
 });
 
+// IQAC Email Quick-Action: Preview signed token (Safe GET — never mutates database)
+router.get('/iqac-email-action/preview', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const token = String(req.query.token || '').trim();
+    if (!token) {
+      res.status(400).json({ error: 'Missing IQAC verification token.' });
+      return;
+    }
+
+    let claims;
+    try {
+      claims = verifyIqacEmailActionToken(token);
+    } catch {
+      res.status(401).json({ error: 'This approval link is invalid or has expired. Please open the portal dashboard directly.' });
+      return;
+    }
+
+    const booking = await prisma.booking.findUnique({
+      where: { id: claims.bookingDbId },
+      include: { hall: true, department: true },
+    });
+
+    if (!booking) {
+      res.status(404).json({ error: 'Booking record not found.' });
+      return;
+    }
+
+    res.json({
+      intendedAction: claims.action,
+      actorEmail: claims.actorEmail,
+      isPast: isBookingDatePast(booking.bookingDate, booking.endDate),
+      booking: {
+        id: booking.id,
+        bookingId: booking.bookingId,
+        eventName: booking.eventName,
+        purpose: booking.purpose,
+        hallName: booking.hall.name,
+        hallLocation: booking.hall.location,
+        departmentName: booking.department?.name || 'Academic Unit',
+        bookingDate: booking.bookingDate,
+        endDate: booking.endDate,
+        startTime: booking.startTime,
+        endTime: booking.endTime,
+        bookingType: booking.bookingType,
+        requestedBy: booking.coordinatorName || booking.requestedBy,
+        contactNumber: booking.contactNumber,
+        email: booking.email,
+        participantCount: booking.participantCount,
+        guestCount: booking.guestCount ?? 0,
+        stageSeatingCount: booking.stageSeatingCount ?? 0,
+        mementoCount: booking.mementoCount ?? 0,
+        status: booking.status,
+      },
+    });
+  } catch (error) {
+    console.error('IQAC email action preview error:', error);
+    res.status(500).json({ error: 'Failed to load booking verification details.' });
+  }
+});
+
+// IQAC Email Quick-Action: Execute Approve/Reject using exact same production workflow
+router.post('/iqac-email-action/execute', apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { token, rejectionReason, adminNotes } = req.body || {};
+    if (!token || typeof token !== 'string') {
+      res.status(400).json({ error: 'Missing IQAC verification token.' });
+      return;
+    }
+
+    let claims;
+    try {
+      claims = verifyIqacEmailActionToken(token);
+    } catch {
+      res.status(401).json({ error: 'This approval link is invalid or has expired. Please review the booking in the portal.' });
+      return;
+    }
+
+    const iqacSetting = await prisma.systemSetting.findUnique({ where: { key: 'iqacNotificationEmail' } });
+    const configuredIqacEmail = (iqacSetting?.value || 'iqac@sairamce.edu.in').trim().toLowerCase();
+    if (claims.actorEmail !== configuredIqacEmail && claims.actorEmail !== 'iqac@sairamce.edu.in') {
+      res.status(403).json({ error: 'Authorization revoked: IQAC alert mailbox has changed.' });
+      return;
+    }
+
+    const actorUserId = await resolveIqacActorUserId(claims.actorEmail);
+
+    if (claims.action === 'APPROVE') {
+      const updated = await executeApproveBooking({
+        bookingId: claims.bookingDbId,
+        actorUserId,
+        adminNotes: adminNotes ? String(adminNotes).trim() : undefined,
+        requirePending: true,
+      });
+      res.json({
+        success: true,
+        action: 'APPROVED',
+        bookingId: updated.bookingId,
+        status: updated.status,
+        message: `Booking ${updated.bookingId} approved successfully! Confirmation & PDF Gate Pass sent to faculty.`,
+      });
+      return;
+    }
+
+    const updated = await executeRejectBooking({
+      bookingId: claims.bookingDbId,
+      actorUserId,
+      rejectionReason: rejectionReason ? String(rejectionReason).trim() : undefined,
+      adminNotes: adminNotes ? String(adminNotes).trim() : undefined,
+      requirePending: true,
+    });
+    res.json({
+      success: true,
+      action: 'REJECTED',
+      bookingId: updated.bookingId,
+      status: updated.status,
+      message: `Booking ${updated.bookingId} rejected cleanly. Rejection notification sent to faculty.`,
+    });
+  } catch (error: any) {
+    if (error instanceof WorkflowError) {
+      res.status(error.statusCode).json({ error: error.message });
+      return;
+    }
+    console.error('IQAC email action execute error:', error);
+    res.status(500).json({ error: 'Failed to process IQAC email decision.' });
+  }
+});
+
 // Get single booking by ID
 router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -773,95 +908,11 @@ router.patch('/:id/approve', authenticate, requireIqacApprover, apiMutationRateL
     const { id } = req.params;
     const { adminNotes } = req.body;
 
-    const existing = await prisma.booking.findUnique({ where: { id }, include: { hall: true } });
-    if (!existing) {
-      res.status(404).json({ error: 'Booking not found.' });
-      return;
-    }
-
-    if (isBookingDatePast(existing.bookingDate, existing.endDate)) {
-      res.status(400).json({ error: 'Action Blocked: This booking event date has already passed. Historical records are permanently frozen.' });
-      return;
-    }
-
-    // Check conflict and update inside transaction to prevent race conditions
-    const updated = await prisma.$transaction(async (tx) => {
-      const holidaySetting = await tx.systemSetting.findUnique({ where: { key: 'allowHolidayBookings' } });
-      const allowHolidays = holidaySetting?.value === 'true';
-
-      const conflict = await checkBookingConflict(
-        tx,
-        existing.hallId,
-        existing.bookingDate,
-        existing.endDate || existing.bookingDate,
-        existing.startTime,
-        existing.endTime,
-        {
-          excludeBookingId: existing.id,
-          allowHolidayBookings: allowHolidays,
-        }
-      );
-
-      if (conflict.hasConflict) {
-        throw new Error(`CONFLICT: ${conflict.reason}`);
-      }
-
-      return await tx.booking.update({
-        where: { id },
-        data: {
-          status: 'APPROVED',
-          approvedById: req.user!.id,
-          approvedAt: new Date(),
-          adminNotes: adminNotes || existing.adminNotes,
-        },
-        include: { hall: true, department: true, user: true },
-      });
+    const updated = await executeApproveBooking({
+      bookingId: id,
+      actorUserId: req.user!.id,
+      adminNotes,
     });
-
-    await logActivity(
-      req.user!.id,
-      'APPROVE_BOOKING',
-      'BOOKING',
-      id,
-      `Approved booking ${existing.bookingId} for ${existing.hall.name} on ${existing.bookingDate}.`
-    );
-
-    await createNotification(
-      existing.userId,
-      'Booking Request Approved!',
-      `Great news! Your booking request ${existing.bookingId} for ${existing.hall.name} on ${existing.bookingDate} has been confirmed.`,
-      'SUCCESS'
-    );
-
-    // Trigger Outbound Approval Email with Attached PDF Gate Pass
-    sendBookingNotificationEmail({
-      to: updated.email || updated.user?.email,
-      facultyEmail: updated.user?.email,
-      recipientName: updated.coordinatorName || updated.requestedBy || updated.user?.name,
-      bookingId: updated.bookingId,
-      eventName: updated.eventName,
-      hallName: updated.hall.name,
-      hallLocation: updated.hall.location,
-      departmentName: updated.department?.name,
-      bookingDate: updated.bookingDate,
-      endDate: updated.endDate,
-      timeSlot: `${updated.startTime} - ${updated.endTime}`,
-      startTime: updated.startTime,
-      endTime: updated.endTime,
-      bookingType: updated.bookingType,
-      status: 'APPROVED',
-      coordinatorName: updated.coordinatorName || updated.requestedBy,
-      contactNumber: updated.contactNumber,
-      email: updated.email,
-      participantCount: updated.participantCount,
-      guestCount: updated.guestCount ?? 0,
-      stageSeatingCount: updated.stageSeatingCount ?? 0,
-      mementoCount: updated.mementoCount ?? 0,
-      purpose: updated.purpose,
-      description: updated.description || undefined,
-      specialRequirements: updated.specialRequirements || undefined,
-      adminNotes: updated.adminNotes || undefined,
-    }).catch(err => console.error('Approval email error:', err));
 
     res.json({
       ...updated,
@@ -869,8 +920,8 @@ router.patch('/:id/approve', authenticate, requireIqacApprover, apiMutationRateL
       message: 'Booking confirmed successfully.',
     });
   } catch (error: any) {
-    if (error.message && error.message.startsWith('CONFLICT:')) {
-      res.status(409).json({ error: error.message.replace('CONFLICT:', '').trim() });
+    if (error instanceof WorkflowError) {
+      res.status(error.statusCode).json({ error: error.message });
       return;
     }
     console.error('Approve error:', error);
@@ -884,78 +935,22 @@ router.patch('/:id/reject', authenticate, requireIqacApprover, apiMutationRateLi
     const { id } = req.params;
     const { rejectionReason, adminNotes } = req.body;
 
-    const existing = await prisma.booking.findUnique({ where: { id }, include: { hall: true } });
-    if (!existing) {
-      res.status(404).json({ error: 'Booking not found.' });
-      return;
-    }
-
-    if (isBookingDatePast(existing.bookingDate, existing.endDate)) {
-      res.status(400).json({ error: 'Action Blocked: This booking event date has already passed. Historical records are permanently frozen.' });
-      return;
-    }
-
-    const updated = await prisma.booking.update({
-      where: { id },
-      data: {
-        status: 'REJECTED',
-        rejectionReason: rejectionReason || 'Request rejected by administration.',
-        adminNotes: adminNotes || existing.adminNotes,
-      },
-      include: { hall: true, department: true, user: true },
+    const updated = await executeRejectBooking({
+      bookingId: id,
+      actorUserId: req.user!.id,
+      rejectionReason,
+      adminNotes,
     });
-
-    await logActivity(
-      req.user!.id,
-      'REJECT_BOOKING',
-      'BOOKING',
-      id,
-      `Rejected booking ${existing.bookingId}: ${rejectionReason}`
-    );
-
-    await createNotification(
-      existing.userId,
-      'Booking Request Rejected',
-      `Your booking request ${existing.bookingId} for ${existing.hall.name} on ${existing.bookingDate} was not approved. Reason: ${rejectionReason || 'Facility unavailable.'}`,
-      'ALERT'
-    );
-
-    // Trigger Outbound Rejection Email with Attached PDF Slip
-    sendBookingNotificationEmail({
-      to: updated.email || updated.user?.email,
-      facultyEmail: updated.user?.email,
-      recipientName: updated.coordinatorName || updated.requestedBy || updated.user?.name,
-      bookingId: updated.bookingId,
-      eventName: updated.eventName,
-      hallName: updated.hall.name,
-      hallLocation: updated.hall.location,
-      departmentName: updated.department?.name,
-      bookingDate: updated.bookingDate,
-      endDate: updated.endDate,
-      timeSlot: `${updated.startTime} - ${updated.endTime}`,
-      startTime: updated.startTime,
-      endTime: updated.endTime,
-      bookingType: updated.bookingType,
-      status: 'REJECTED',
-      rejectionReason: rejectionReason || 'Facility unavailable or schedule conflict.',
-      coordinatorName: updated.coordinatorName || updated.requestedBy,
-      contactNumber: updated.contactNumber,
-      email: updated.email,
-      participantCount: updated.participantCount,
-      guestCount: updated.guestCount ?? 0,
-      stageSeatingCount: updated.stageSeatingCount ?? 0,
-      mementoCount: updated.mementoCount ?? 0,
-      purpose: updated.purpose,
-      description: updated.description || undefined,
-      specialRequirements: updated.specialRequirements || undefined,
-      adminNotes: updated.adminNotes || undefined,
-    }).catch(err => console.error('Rejection email error:', err));
 
     res.json({
       ...updated,
       message: 'Booking request rejected.',
     });
-  } catch (error) {
+  } catch (error: any) {
+    if (error instanceof WorkflowError) {
+      res.status(error.statusCode).json({ error: error.message });
+      return;
+    }
     res.status(500).json({ error: 'Failed to reject booking.' });
   }
 });
@@ -1105,6 +1100,7 @@ router.patch('/:id/pending', authenticate, requireIqacApprover, apiMutationRateL
 
     // Outbound email notification
     sendBookingNotificationEmail({
+      bookingDbId: updated.id,
       to: updated.email || updated.user?.email,
       facultyEmail: updated.user?.email,
       recipientName: updated.coordinatorName || updated.requestedBy || updated.user?.name,

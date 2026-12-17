@@ -434,6 +434,48 @@ test('Security Audit: Only IQAC approves bookings, COO has read-only + download 
     assert.strictEqual(iqacApprove.status, 200);
     const approvedData = (await iqacApprove.json()) as any;
     assert.strictEqual(approvedData.status, 'APPROVED');
+
+    // 5. IQAC Email Quick-Action token verification: forged tokens fail, preview stays read-only, execute updates & prevents replay
+    const { createIqacEmailActionToken } = await import('../utils/iqacEmailAction');
+    const revertToPending = await fetch(`${baseUrl}/api/bookings/${createdBookingId}/pending`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iqacToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.strictEqual(revertToPending.status, 200);
+
+    const forgedPreview = await fetch(`${baseUrl}/api/bookings/iqac-email-action/preview?token=tampered.jwt.token`);
+    assert.strictEqual(forgedPreview.status, 401);
+
+    const validEmailToken = createIqacEmailActionToken({
+      bookingDbId: createdBookingId,
+      action: 'APPROVE',
+      actorEmail: 'iqac@sairamce.edu.in',
+    });
+
+    const previewRes = await fetch(
+      `${baseUrl}/api/bookings/iqac-email-action/preview?token=${encodeURIComponent(validEmailToken)}`
+    );
+    assert.strictEqual(previewRes.status, 200);
+    const previewBody = (await previewRes.json()) as any;
+    assert.strictEqual(previewBody.booking.status, 'PENDING');
+    assert.strictEqual(previewBody.intendedAction, 'APPROVE');
+
+    const execRes = await fetch(`${baseUrl}/api/bookings/iqac-email-action/execute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: validEmailToken, adminNotes: 'Approved via IQAC Email Button' }),
+    });
+    assert.strictEqual(execRes.status, 200);
+    const execBody = (await execRes.json()) as any;
+    assert.strictEqual(execBody.status, 'APPROVED');
+
+    const replayRes = await fetch(`${baseUrl}/api/bookings/iqac-email-action/execute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: validEmailToken }),
+    });
+    assert.strictEqual(replayRes.status, 409);
   } finally {
     if (createdBookingId) {
       await prisma.booking.delete({ where: { id: createdBookingId } });

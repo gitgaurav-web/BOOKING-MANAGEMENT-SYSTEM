@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { prisma } from '../prisma';
 import { generateBookingPdfBuffer, BookingPdfData } from './pdfGenerator';
+import { createIqacEmailActionToken, getPublicPortalUrl } from './iqacEmailAction';
 
 let transporter: Transporter | null = null;
 
@@ -167,6 +168,7 @@ async function getDesignatedNotificationEmails(): Promise<{ iqacEmail: string; s
 }
 
 export interface BookingEmailPayload {
+  bookingDbId?: string;
   to: string;
   recipientName: string;
   bookingId: string;
@@ -214,6 +216,7 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
   }
 
   const {
+    bookingDbId,
     to,
     recipientName,
     bookingId,
@@ -384,7 +387,9 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
 
   const sealPath = getSealImagePath();
 
-  const innerBodyHtml = `
+  const portalUrl = getPublicPortalUrl();
+
+  const buildInnerBody = (actionBlockHtml = '') => `
       <div style="padding: 28px 24px;">
         <p style="font-size: 15px; color: #0f172a; margin: 0 0 12px;">Dear <strong>${safeRecipient}</strong>,</p>
         <p style="font-size: 14px; color: #334155; margin: 0 0 22px; line-height: 1.6;">${leadParagraph}</p>
@@ -485,16 +490,21 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
           <span>📎 <strong>Official PDF Gate Pass &amp; Entry Ticket Attached:</strong> Please download or print the attached gate pass. It contains the security QR code and verified admission details.</span>
         </div>
         ` : ''}
+
+        ${actionBlockHtml}
       </div>
   `;
 
-  const htmlContent = renderBrandedEmailFrame({
-    emailConfig,
-    sealPath,
-    statusColor,
-    headline,
-    innerBodyHtml,
-  });
+  const portalQuickLinkBlock = `
+    <div style="text-align: center; margin-top: 8px; padding: 14px 16px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+      <a href="${escapeHtml(portalUrl)}/user/bookings" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1e3a8a; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 10px 18px; border-radius: 8px;">
+        Open Campus Venues Portal &rarr;
+      </a>
+      <div style="margin-top: 6px; font-size: 11px; color: #64748b;">
+        Direct Portal Link: <a href="${escapeHtml(portalUrl)}" style="color: #1d4ed8;">${escapeHtml(portalUrl)}</a>
+      </div>
+    </div>
+  `;
 
   const mailAttachments: any[] = [];
 
@@ -513,6 +523,108 @@ export async function sendBookingNotificationEmail(payload: BookingEmailPayload)
       contentType: 'application/pdf',
     });
   }
+
+  // Security isolation for PENDING requests:
+  // Faculty receive a receipt email WITHOUT approval buttons, while ONLY IQAC receives signed Approve/Reject buttons.
+  if (status === 'PENDING' && bookingDbId && iqacEmail) {
+    const facultyRecipients = recipientList.filter(
+      (r) => r.email.toLowerCase() !== iqacEmail.toLowerCase()
+    );
+    const iqacRecipients = [{ email: iqacEmail, roleTag: 'IQAC_CELL' }];
+
+    const approveToken = createIqacEmailActionToken({
+      bookingDbId,
+      action: 'APPROVE',
+      actorEmail: iqacEmail,
+    });
+    const rejectToken = createIqacEmailActionToken({
+      bookingDbId,
+      action: 'REJECT',
+      actorEmail: iqacEmail,
+    });
+    const approveUrl = `${portalUrl}/iqac-action?token=${encodeURIComponent(approveToken)}`;
+    const rejectUrl = `${portalUrl}/iqac-action?token=${encodeURIComponent(rejectToken)}`;
+    const pendingQueueUrl = `${portalUrl}/admin/pending`;
+
+    const iqacActionBlockHtml = `
+      <div style="background-color: #eff6ff; border: 1.5px solid #93c5fd; border-radius: 12px; padding: 18px 16px; text-align: center; margin-top: 6px;">
+        <div style="font-size: 12px; font-weight: 800; color: #0f2b5c; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">
+          🛡️ IQAC Quick Approval Actions (1-Click Decision)
+        </div>
+        <p style="font-size: 12px; color: #334155; margin: 0 0 14px; line-height: 1.45;">
+          Review and confirm directly from this official IQAC email — no separate password re-entry required. Conflict checks, Gate Pass PDF &amp; faculty notifications run automatically.
+        </p>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;">
+          <tr>
+            <td style="padding: 4px 6px;">
+              <a href="${escapeHtml(approveUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #059669; color: #ffffff; text-decoration: none; font-weight: 800; font-size: 13px; padding: 12px 22px; border-radius: 10px; box-shadow: 0 2px 4px rgba(5,150,105,0.25);">
+                &#10003; Approve Booking
+              </a>
+            </td>
+            <td style="padding: 4px 6px;">
+              <a href="${escapeHtml(rejectUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #e11d48; color: #ffffff; text-decoration: none; font-weight: 800; font-size: 13px; padding: 12px 22px; border-radius: 10px; box-shadow: 0 2px 4px rgba(225,29,72,0.25);">
+                &#10005; Reject Booking
+              </a>
+            </td>
+          </tr>
+        </table>
+        <div style="margin-top: 14px; padding-top: 10px; border-top: 1px solid #bfdbfe; font-size: 12px;">
+          <a href="${escapeHtml(pendingQueueUrl)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 700; text-decoration: underline;">
+            Open IQAC Pending Queue in Portal (${escapeHtml(portalUrl)}) &rarr;
+          </a>
+        </div>
+      </div>
+    `;
+
+    const iqacHtmlContent = renderBrandedEmailFrame({
+      emailConfig,
+      sealPath,
+      statusColor,
+      headline,
+      innerBodyHtml: buildInnerBody(iqacActionBlockHtml),
+    });
+
+    const facultyHtmlContent = renderBrandedEmailFrame({
+      emailConfig,
+      sealPath,
+      statusColor,
+      headline,
+      innerBodyHtml: buildInnerBody(portalQuickLinkBlock),
+    });
+
+    let allOk = true;
+    if (facultyRecipients.length > 0) {
+      const sentFaculty = await dispatchEmail({
+        fromAddress,
+        replyToAddress: iqacEmail,
+        recipientList: facultyRecipients,
+        subject,
+        htmlContent: facultyHtmlContent,
+        mailAttachments,
+        logSummary: `${status} hall booking ${bookingId} (${eventName} - ${hallName}) [Faculty Receipt]`,
+      });
+      allOk = allOk && sentFaculty;
+    }
+
+    const sentIqac = await dispatchEmail({
+      fromAddress,
+      replyToAddress: iqacEmail,
+      recipientList: iqacRecipients,
+      subject: `[IQAC Action Required] ${subject}`,
+      htmlContent: iqacHtmlContent,
+      mailAttachments,
+      logSummary: `${status} hall booking ${bookingId} (${eventName} - ${hallName}) [IQAC Quick-Action]`,
+    });
+    return allOk && sentIqac;
+  }
+
+  const htmlContent = renderBrandedEmailFrame({
+    emailConfig,
+    sealPath,
+    statusColor,
+    headline,
+    innerBodyHtml: buildInnerBody(portalQuickLinkBlock),
+  });
 
   return dispatchEmail({
     fromAddress,

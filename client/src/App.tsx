@@ -16,6 +16,7 @@ const AvailabilityPage = lazy(() => import('./pages/AvailabilityPage').then(m =>
 const CalendarPage = lazy(() => import('./pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
 const BookingRequestPage = lazy(() => import('./pages/BookingRequestPage').then(m => ({ default: m.BookingRequestPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const IqacEmailActionPage = lazy(() => import('./pages/IqacEmailActionPage').then(m => ({ default: m.IqacEmailActionPage })));
 const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
 const HowItWorksPage = lazy(() => import('./pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 const MyBookingsPage = lazy(() => import('./pages/MyBookingsPage').then(m => ({ default: m.MyBookingsPage })));
@@ -112,8 +113,9 @@ export function App() {
                     />
                     <Route path="/my-bookings" element={<Navigate to="/user/bookings" replace />} />
 
-                    {/* Login Portal & Public Compliance Pages */}
+                    {/* Login Portal & Signed IQAC Email Action Route */}
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/iqac-action" element={<IqacEmailActionPage />} />
                     <Route path="/privacy" element={<PrivacyPolicyPage />} />
                     <Route path="/terms" element={<PrivacyPolicyPage />} />
 
