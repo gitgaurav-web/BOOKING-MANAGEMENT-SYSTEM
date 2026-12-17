@@ -128,12 +128,15 @@ router.get('/', async (_req: Request, res: Response): Promise<void> => {
 // PUT /api/settings - update settings (Admin only with strict allowlisting and validation)
 router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const updates = req.body as Record<string, any>;
+    const rawUpdates = req.body as Record<string, any>;
 
-    if (!updates || typeof updates !== 'object') {
+    if (!rawUpdates || typeof rawUpdates !== 'object') {
       res.status(400).json({ error: 'Invalid settings payload. Expected an object.' });
       return;
     }
+
+    // Strip read-only computed environment fields returned by GET /api/settings
+    const { googleClientId: _ignoredGoogleClientId, ...updates } = rawUpdates;
 
     // 1. Validate keys against allowlist
     for (const key of Object.keys(updates)) {
