@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Building2, CalendarDays, Check, ChevronRight, Clock3,
+  ArrowRight, Building2, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3,
   Landmark, MapPin, ShieldCheck, Users,
 } from 'lucide-react';
 import { apiRequest } from '../services/api';
@@ -12,7 +12,8 @@ import { AddToCalendarButton } from '../components/AddToCalendarButton';
 export const HomePage: React.FC = () => {
   const [halls, setHalls] = useState<Hall[]>([]);
   const [upcomingBookings, setUpcomingBookings] = useState<Booking[]>([]);
-  const [heroImage, setHeroImage] = useState<string>('/images/seminar-hall-stage.jpg');
+  const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
+  const [isHeroPaused, setIsHeroPaused] = useState<boolean>(false);
 
   useEffect(() => {
     const loadHomeData = async () => {
@@ -35,6 +36,67 @@ export const HomePage: React.FC = () => {
   const seminarHall = halls.find((hall) => hall.name.toLowerCase().includes('seminar')) || halls[0];
   const avHall = halls.find((hall) => hall.name.toLowerCase().includes('av')) || halls[1];
   const featuredHalls = [seminarHall, avHall].filter((hall): hall is Hall => Boolean(hall));
+
+  const resolvedAvHallImage =
+    avHall?.image && !avHall.image.includes('unsplash.com') ? avHall.image : '/images/av-hall.jpg';
+
+  const heroSlides = [
+    {
+      id: 'seminar-stage',
+      tabLabel: 'Stage View',
+      badge: 'Main Campus Venue',
+      eyebrow: 'Institutional Centerpiece',
+      title: seminarHall?.name || 'Leo Muthu Central Seminar Hall',
+      subtitle: seminarHall?.location || 'Well-Acoustic Auditorium & HD Projection',
+      image: '/images/seminar-hall-stage.jpg',
+      alt: 'Leo Muthu Central Seminar Hall - Stage View',
+      stats: [
+        { label: 'Capacity', value: `${seminarHall?.capacity || 350} Seats`, color: 'text-amber-400' },
+        { label: 'Smart AV', value: 'Enabled', color: 'text-emerald-400' },
+        { label: 'Central AC', value: '24/7', color: 'text-blue-400' },
+      ],
+    },
+    {
+      id: 'seminar-seating',
+      tabLabel: 'Seating View',
+      badge: 'Main Campus Venue',
+      eyebrow: 'Auditorium Seating Layout',
+      title: seminarHall?.name || 'Leo Muthu Central Seminar Hall',
+      subtitle: 'Plush Acoustic Seating & Full Stage Visibility',
+      image: '/images/seminar-hall-seating.jpg',
+      alt: 'Leo Muthu Central Seminar Hall - Seating View',
+      stats: [
+        { label: 'Capacity', value: `${seminarHall?.capacity || 350} Seats`, color: 'text-amber-400' },
+        { label: 'Smart AV', value: 'Enabled', color: 'text-emerald-400' },
+        { label: 'Central AC', value: '24/7', color: 'text-blue-400' },
+      ],
+    },
+    {
+      id: 'av-hall',
+      tabLabel: 'AV Hall',
+      badge: 'ICT Media Theatre',
+      eyebrow: 'Hybrid Presentation Hub',
+      title: avHall?.name || 'Sir M. Visvesvaraya AV Hall',
+      subtitle: avHall?.location || '4K Smart Display & Video Conferencing Rig',
+      image: resolvedAvHallImage,
+      alt: 'Sir M. Visvesvaraya AV Hall - Seating & Media View',
+      stats: [
+        { label: 'Capacity', value: `${avHall?.capacity || 150} Seats`, color: 'text-amber-400' },
+        { label: 'Video Conf', value: 'HD / 4K', color: 'text-emerald-400' },
+        { label: 'Climate', value: 'Split AC', color: 'text-blue-400' },
+      ],
+    },
+  ];
+
+  useEffect(() => {
+    if (isHeroPaused) return;
+    const timer = window.setInterval(() => {
+      setActiveSlideIndex((prev) => (prev + 1) % 3);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [isHeroPaused]);
+
+  const activeSlide = heroSlides[activeSlideIndex] || heroSlides[0];
 
   return (
     <main className="pb-24">
@@ -96,82 +158,115 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Hero Feature Showcase Card */}
-          <div className="relative mx-auto w-full max-w-lg lg:ml-auto">
+          {/* Hero Feature Showcase Card (Auto-swiping Seminar Hall + AV Hall) */}
+          <div
+            className="relative mx-auto w-full max-w-lg lg:ml-auto"
+            onMouseEnter={() => setIsHeroPaused(true)}
+            onMouseLeave={() => setIsHeroPaused(false)}
+          >
             {/* Elegant Golden Double-Border Offset */}
             <div className="absolute -inset-2 rounded-2xl bg-gradient-to-br from-amber-400/40 via-blue-500/20 to-transparent blur-sm" />
             <div className="relative overflow-hidden rounded-2xl border border-amber-400/30 bg-slate-900 shadow-2xl">
-              <div className="relative aspect-[4/3] overflow-hidden bg-slate-950">
-                <img
-                  className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
-                  src={heroImage}
-                  alt="Sri Sairam Leo Muthu Seminar Hall"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
-                
+              <div className="relative aspect-[4/3] overflow-hidden bg-slate-950 group">
+                {heroSlides.map((slide, idx) => (
+                  <img
+                    key={slide.id}
+                    src={slide.image}
+                    alt={slide.alt}
+                    className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ease-in-out ${
+                      idx === activeSlideIndex
+                        ? 'opacity-100 scale-100 group-hover:scale-105'
+                        : 'opacity-0 scale-105 pointer-events-none'
+                    }`}
+                  />
+                ))}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-transparent" />
+
                 {/* Status Pill Badge */}
-                <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-slate-950/80 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400 border border-amber-400/40 backdrop-blur-md">
+                <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full bg-slate-950/80 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400 border border-amber-400/40 backdrop-blur-md z-10">
                   <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span>Main Campus Venue</span>
+                  <span>{activeSlide.badge}</span>
                 </div>
 
-                {/* Multiple Views Toggle for Seminar Hall */}
-                <div className="absolute right-4 top-4 flex items-center gap-1.5 rounded-xl bg-slate-950/85 p-1 border border-amber-400/30 backdrop-blur-md z-10 shadow-lg">
-                  <button
-                    type="button"
-                    onClick={() => setHeroImage('/images/seminar-hall-stage.jpg')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
-                      heroImage.includes('stage')
-                        ? 'bg-amber-400 text-slate-950 shadow-xs'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Stage View
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHeroImage('/images/seminar-hall-seating.jpg')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
-                      heroImage.includes('seating')
-                        ? 'bg-amber-400 text-slate-950 shadow-xs'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Seating View
-                  </button>
-                </div>
-
-                <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
-                  <p className="text-[11px] font-bold uppercase tracking-[.2em] text-amber-400">Institutional Centerpiece</p>
-                  <p className="mt-1 font-serif-college text-2xl sm:text-3xl font-bold text-white leading-snug">
-                    Leo Muthu Central Seminar Hall
-                  </p>
-                  <div className="mt-4 flex items-center justify-between">
-                    <span className="text-xs text-slate-300">Well-Acoustic Auditorium &amp; HD Projection</span>
-                    <Link
-                      to="/calendar"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:text-amber-300"
+                {/* Multiple Views Toggle for Seminar Hall & AV Hall */}
+                <div className="absolute right-4 top-4 flex items-center gap-1 rounded-xl bg-slate-950/85 p-1 border border-amber-400/30 backdrop-blur-md z-10 shadow-lg">
+                  {heroSlides.map((slide, idx) => (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      onClick={() => setActiveSlideIndex(idx)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                        idx === activeSlideIndex
+                          ? 'bg-amber-400 text-slate-950 shadow-xs'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
                     >
-                      View Schedule <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                      {slide.tabLabel}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Subtle Prev/Next Slide Arrows on Hover */}
+                <button
+                  type="button"
+                  aria-label="Previous venue"
+                  onClick={() => setActiveSlideIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-slate-950/70 text-white border border-white/15 opacity-0 group-hover:opacity-100 transition hover:bg-slate-900 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next venue"
+                  onClick={() => setActiveSlideIndex((prev) => (prev + 1) % heroSlides.length)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-slate-950/70 text-white border border-white/15 opacity-0 group-hover:opacity-100 transition hover:bg-slate-900 cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+
+                <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 z-10">
+                  <p className="text-[11px] font-bold uppercase tracking-[.2em] text-amber-400">
+                    {activeSlide.eyebrow}
+                  </p>
+                  <p className="mt-1 font-serif-college text-2xl sm:text-3xl font-bold text-white leading-snug">
+                    {activeSlide.title}
+                  </p>
+                  <div className="mt-4 flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-300 truncate">{activeSlide.subtitle}</span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {/* Slide Dots */}
+                      <div className="flex items-center gap-1.5">
+                        {heroSlides.map((slide, idx) => (
+                          <button
+                            key={slide.id}
+                            type="button"
+                            aria-label={`View ${slide.tabLabel}`}
+                            onClick={() => setActiveSlideIndex(idx)}
+                            className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                              idx === activeSlideIndex ? 'w-4 bg-amber-400' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <Link
+                        to="/calendar"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:text-amber-300"
+                      >
+                        View Schedule <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Quick Facility Stat Strip */}
+              {/* Dynamic Quick Facility Stat Strip */}
               <div className="grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 bg-slate-900/90 py-3.5 px-4 text-center">
-                <div>
-                  <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Capacity</p>
-                  <p className="text-sm font-bold text-amber-400">600 Seats</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Smart AV</p>
-                  <p className="text-sm font-bold text-emerald-400">Enabled</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Central AC</p>
-                  <p className="text-sm font-bold text-blue-400">24/7</p>
-                </div>
+                {activeSlide.stats.map((stat) => (
+                  <div key={stat.label}>
+                    <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400">{stat.label}</p>
+                    <p className={`text-sm font-bold ${stat.color}`}>{stat.value}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
