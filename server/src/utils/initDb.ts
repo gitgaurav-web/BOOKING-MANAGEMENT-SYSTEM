@@ -169,7 +169,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
         location: 'Engineering Media Center, Ground Floor',
         description: 'Advanced multimedia presentation and interactive lecture theatre equipped with smart displays, acoustic baffling, and hybrid video conferencing infrastructure.',
         capacity: 150,
-        image: 'https://images.unsplash.com/photo-1517457373958-b7bdd4587205?auto=format&fit=crop&w=1200&q=80',
+        image: '/images/av-hall.jpg',
         facilities: JSON.stringify([
           'Interactive Smart Display / 4K Screen',
           'Dolby Digital Surround Speakers',
@@ -185,6 +185,18 @@ export async function ensureDatabaseInitialized(): Promise<void> {
       },
     });
     } // end if (hallCount === 0)
+
+    // Ensure existing AV Hall rows migrate away from placeholder stock URLs to the official photo
+    await prisma.hall.updateMany({
+      where: {
+        OR: [
+          { code: { in: ['AV-HALL-01', 'AV-HALL-02'] } },
+          { name: { contains: 'Visvesvaraya' } },
+        ],
+        image: { contains: 'unsplash.com' },
+      },
+      data: { image: '/images/av-hall.jpg' },
+    });
 
     // 4. Default Institutional Settings, Rules & Regulations (creates missing keys without overwriting admin edits)
     const defaultSettings: Record<string, string> = {

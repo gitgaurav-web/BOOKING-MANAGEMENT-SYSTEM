@@ -246,7 +246,7 @@ export const HomePage: React.FC = () => {
                     src={
                       (hall.code === 'SEMINAR-HALL-01' || hall === seminarHall)
                         ? '/images/seminar-hall-stage.jpg'
-                        : (hall.image || 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1200&q=80')
+                        : (hall.image && !hall.image.includes('unsplash.com') ? hall.image : '/images/av-hall.jpg')
                     }
                     alt={hall.name}
                     className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
