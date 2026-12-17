@@ -77,7 +77,7 @@ export const AdminDashboardPage: React.FC = () => {
             Administration Overview
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Real-time status of Seminar Hall & AV Hall bookings, upcoming requests, and hall utilization.
+            Real-time status of Seminar Hall &amp; Sir MV AV Hall bookings, upcoming requests, and hall utilization.
           </p>
         </div>
 
@@ -106,13 +106,15 @@ export const AdminDashboardPage: React.FC = () => {
             <Plus className="w-3.5 h-3.5" />
             <span>New Booking</span>
           </Link>
-          <Link
-            to="/admin/blocked-dates"
-            className="px-3.5 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
-          >
-            <Ban className="w-3.5 h-3.5" />
-            <span>Block Date</span>
-          </Link>
+          {!isCoo && (
+            <Link
+              to="/admin/blocked-dates"
+              className="px-3.5 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5"
+            >
+              <Ban className="w-3.5 h-3.5" />
+              <span>Block Date</span>
+            </Link>
+          )}
         </div>
       </div>
 

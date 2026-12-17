@@ -320,6 +320,30 @@ export const MyBookingsPage: React.FC = () => {
 
       y += 19;
 
+      // Requested Technical AV & Equipment (strictly only when selected)
+      const slipRequirements = Array.isArray(selectedBooking.specialRequirements)
+        ? selectedBooking.specialRequirements.map((r) => String(r).trim()).filter(Boolean)
+        : [];
+      if (slipRequirements.length > 0) {
+        doc.setFillColor(239, 246, 255); // blue-50
+        doc.setDrawColor(191, 219, 254); // blue-200
+        doc.roundedRect(20, y, 170, 14, 2, 2, 'FD');
+
+        doc.setTextColor(29, 78, 216); // blue-700
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.8);
+        doc.text('REQUESTED AV & TECHNICAL EQUIPMENT:', 24, y + 5);
+
+        doc.setTextColor(30, 64, 175); // blue-800
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        const reqSummary = slipRequirements.join(' • ');
+        const safeReqText = reqSummary.length > 98 ? reqSummary.substring(0, 95) + '...' : reqSummary;
+        doc.text(safeReqText, 24, y + 10.8);
+
+        y += 17;
+      }
+
       // Row 5: Event Description / Detailed Agenda (if present)
       if (selectedBooking.description) {
         doc.setFillColor(248, 250, 252);
@@ -696,6 +720,24 @@ export const MyBookingsPage: React.FC = () => {
                     {selectedBooking.coordinatorName} ({selectedBooking.contactNumber}) • {selectedBooking.email}
                   </span>
                 </div>
+
+                {Array.isArray(selectedBooking.specialRequirements) && selectedBooking.specialRequirements.length > 0 && (
+                  <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/60 col-span-2 space-y-1.5">
+                    <span className="text-blue-700 dark:text-blue-300 font-bold block text-[10px] uppercase tracking-wider">
+                      Requested AV &amp; Technical Equipment
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedBooking.specialRequirements.map((reqItem, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800"
+                        >
+                          ✓ {reqItem}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {selectedBooking.attachmentUrl && (

@@ -140,7 +140,7 @@ export function App() {
                       <Route path="departments" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminDepartmentsPage /></ProtectedRoute>} />
                       <Route path="reports" element={<AdminReportsPage />} />
                       <Route path="logs" element={<AdminLogsPage />} />
-                      <Route path="settings" element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']}><AdminSettingsPage /></ProtectedRoute>} />
+                      <Route path="settings" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']}><AdminSettingsPage /></ProtectedRoute>} />
                     </Route>
 
                     {/* Fallback */}

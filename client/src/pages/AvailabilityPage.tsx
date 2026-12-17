@@ -99,7 +99,7 @@ export const AvailabilityPage: React.FC = () => {
             Hall Availability
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Date-wise schedule for Seminar Hall and AV Hall. Click any date to view event details or request reservation.
+            Date-wise schedule for Seminar Hall and Sir MV AV Hall. Click any date to view event details or request reservation.
           </p>
         </div>
 

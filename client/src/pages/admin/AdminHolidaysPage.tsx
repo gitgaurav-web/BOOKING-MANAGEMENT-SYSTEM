@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../services/api';
-import { Holiday } from '../../types';
+import { Holiday, Hall } from '../../types';
 import { CalendarDays, Trash2, Plus } from 'lucide-react';
 
 export const AdminHolidaysPage: React.FC = () => {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [halls, setHalls] = useState<Hall[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [showAdd, setShowAdd] = useState(false);
@@ -20,8 +21,12 @@ export const AdminHolidaysPage: React.FC = () => {
   const loadHolidays = async () => {
     try {
       setLoading(true);
-      const data = await apiRequest<Holiday[]>('/holidays');
+      const [data, hallsData] = await Promise.all([
+        apiRequest<Holiday[]>('/holidays'),
+        apiRequest<Hall[]>('/halls').catch(() => [] as Hall[]),
+      ]);
       setHolidays(data);
+      setHalls(hallsData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -122,8 +127,18 @@ export const AdminHolidaysPage: React.FC = () => {
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
               >
                 <option value="ALL">All Facilities</option>
-                <option value="Seminar Hall">Seminar Hall Only</option>
-                <option value="AV Hall">AV Hall Only</option>
+                {halls.length > 0 ? (
+                  halls.map((h) => (
+                    <option key={h.id} value={h.name}>
+                      {h.name} Only
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="Seminar Hall">Seminar Hall Only</option>
+                    <option value="AV Hall">Sir MV / AV Hall Only</option>
+                  </>
+                )}
               </select>
             </div>
           </div>

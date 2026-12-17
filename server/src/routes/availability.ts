@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { prisma } from '../prisma';
 import { optionalAuth, AuthRequest } from '../middleware/auth';
 import { isValidStrictIsoDate, getLocalIsoDate } from '../utils/dateValidation';
+import { doesHolidayApplyToHall } from '../utils/holidayUtils';
 
 function calculateFreeTimeWindows(
   events: Array<{ startTime: string; endTime: string }>,
@@ -113,7 +114,7 @@ router.get('/', optionalAuth, async (req: AuthRequest, res: Response): Promise<v
     const displayMode = displaySetting?.value || 'EVENT_TITLE'; // 'EVENT_TITLE' | 'DEPARTMENT_EVENT' | 'RESERVED_SLOT'
 
     const requester = req.user;
-    const isRequesterAdmin = requester && ['ADMIN', 'SUPER_ADMIN'].includes(requester.role);
+    const isRequesterAdmin = requester && ['COO', 'ADMIN', 'SUPER_ADMIN'].includes(requester.role);
 
     // Fetch halls
     const halls = hallId 
@@ -162,9 +163,9 @@ router.get('/', optionalAuth, async (req: AuthRequest, res: Response): Promise<v
       },
     });
 
-    // Generate date map for each day and hall
-    const currentIter = new Date(rangeStart);
-    const endIter = new Date(rangeEnd);
+    // Generate date map for each day and hall using UTC-anchored ISO iteration
+    const currentIter = new Date(rangeStart + 'T00:00:00Z');
+    const endIter = new Date(rangeEnd + 'T00:00:00Z');
     const availabilityMap: Record<string, Record<string, any>> = {};
 
     const isAuthenticated = !!req.user;
@@ -210,7 +211,7 @@ router.get('/', optionalAuth, async (req: AuthRequest, res: Response): Promise<v
 
         // 3. Check Holidays (honoring system allowHolidayBookings policy)
         const hol = holidays.find(
-          h => h.date === dateStr && (h.hallScope === 'ALL' || h.hallScope === hall.name)
+          h => h.date === dateStr && doesHolidayApplyToHall(h.hallScope, hall.name)
         );
         if (hol && !allowHolidayBookings) {
           availabilityMap[dateStr][hall.id] = {
@@ -382,7 +383,7 @@ router.get('/', optionalAuth, async (req: AuthRequest, res: Response): Promise<v
         };
       }
 
-      currentIter.setDate(currentIter.getDate() + 1);
+      currentIter.setUTCDate(currentIter.getUTCDate() + 1);
     }
 
     res.json({

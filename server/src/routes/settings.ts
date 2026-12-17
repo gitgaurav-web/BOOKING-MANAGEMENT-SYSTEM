@@ -171,7 +171,22 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
       }
     }
 
-    // 1.1 Super Admin only permission check for list-based institutional catalogs (Terms & Purposes)
+    // 1.1 Super Admin only permission check for institutional security, notification routing & catalogs
+    const SUPER_ADMIN_SECURITY_KEYS = [
+      'allowedEmailDomain',
+      'requireAdminApproval',
+      'requireUserApproval',
+      'iqacNotificationEmail',
+      'storeNotificationEmail',
+      'customEquipmentCatalog',
+    ];
+    if (SUPER_ADMIN_SECURITY_KEYS.some((k) => updates[k] !== undefined) && req.user?.role !== 'SUPER_ADMIN') {
+      res.status(403).json({
+        error: 'Permission Denied: Only Super Admin (IQAC) is authorized to modify security, domain, or notification policy settings.',
+      });
+      return;
+    }
+
     const superAdminArrayKeys: Array<{ key: string; label: string }> = [
       { key: 'bookingTermsAndConditions', label: 'Facility Booking Terms & Conditions' },
       { key: 'bookingPurposesCatalog', label: 'Booking Purpose Dropdown Options' },

@@ -377,6 +377,11 @@ export const BookingRequestPage: React.FC = () => {
       errors.purpose = 'Purpose of reservation is required.';
     }
 
+    const pCountNum = Number(participantCount);
+    if (!Number.isInteger(pCountNum) || pCountNum <= 0 || pCountNum > 2000) {
+      errors.participantCount = 'Expected attendees must be a whole number between 1 and 2000.';
+    }
+
     if (guestCount === '' || Number(guestCount) < 0 || !Number.isInteger(Number(guestCount))) {
       errors.guestCount = 'Please enter the number of VIP Guests (enter 0 if none).';
     }
@@ -389,10 +394,11 @@ export const BookingRequestPage: React.FC = () => {
       errors.coordinatorName = 'Coordinator name is required.';
     }
 
+    const phoneDigits = contactNumber.replace(/\D/g, '');
     if (!contactNumber.trim()) {
       errors.contactNumber = 'Contact phone number is required.';
-    } else if (!/^[0-9+\s-]{8,15}$/.test(contactNumber.trim())) {
-      errors.contactNumber = 'Please provide a valid contact number (8 to 15 digits).';
+    } else if (!/^[0-9+\s()-]{10,20}$/.test(contactNumber.trim()) || phoneDigits.length < 10 || phoneDigits.length > 15) {
+      errors.contactNumber = 'Please provide a valid contact number (10 to 15 digits).';
     }
 
     const cleanEmail = email.trim().toLowerCase();
@@ -421,6 +427,7 @@ export const BookingRequestPage: React.FC = () => {
         eventName: 'Event Name / Title',
         departmentId: 'Host Department',
         purpose: 'Purpose of Reservation',
+        participantCount: 'Expected Attendees',
         guestCount: 'No. of Guests (VIP Dignitaries)',
         stageSeatingCount: 'No. of Seating on Stage (VIP Dais)',
         coordinatorName: 'Coordinator Name',

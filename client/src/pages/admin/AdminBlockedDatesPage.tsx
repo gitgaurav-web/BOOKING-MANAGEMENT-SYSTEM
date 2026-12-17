@@ -77,7 +77,7 @@ export const AdminBlockedDatesPage: React.FC = () => {
             Blocked Facility Dates
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Restrict Seminar Hall or AV Hall for institutional examinations, renovations, or emergencies.
+            Restrict Seminar Hall or Sir MV AV Hall for institutional examinations, renovations, or emergencies.
           </p>
         </div>
 

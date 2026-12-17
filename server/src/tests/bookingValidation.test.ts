@@ -226,5 +226,17 @@ test('Calendar Hall Labels: Defaults show Seminar and Sir MV Hall and key is all
   assert.strictEqual(DEFAULT_HALL_CALENDAR_LABELS.AV, 'Sir MV Hall');
 });
 
+test('Holiday Hall Scope Matching: Supports ALL, Seminar Hall, AV Hall, Sir MV Hall, and full display names', async () => {
+  const { doesHolidayApplyToHall } = await import('../utils/holidayUtils');
+
+  assert.strictEqual(doesHolidayApplyToHall('ALL', 'Leo Muthu Central Seminar Hall'), true);
+  assert.strictEqual(doesHolidayApplyToHall('ALL', 'Sir M. Visvesvaraya AV Hall'), true);
+  assert.strictEqual(doesHolidayApplyToHall('Seminar Hall', 'Leo Muthu Central Seminar Hall'), true);
+  assert.strictEqual(doesHolidayApplyToHall('Seminar Hall', 'Sir M. Visvesvaraya AV Hall'), false);
+  assert.strictEqual(doesHolidayApplyToHall('AV Hall', 'Sir M. Visvesvaraya AV Hall'), true);
+  assert.strictEqual(doesHolidayApplyToHall('Sir MV Hall', 'Sir M. Visvesvaraya AV Hall'), true);
+  assert.strictEqual(doesHolidayApplyToHall('AV Hall', 'Leo Muthu Central Seminar Hall'), false);
+});
+
 
 

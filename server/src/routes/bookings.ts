@@ -9,6 +9,7 @@ import { sendBookingNotificationEmail } from '../utils/emailService';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 import { verifyIqacEmailActionToken } from '../utils/iqacEmailAction';
 import { normalizeSpecialRequirements } from '../utils/requirementUtils';
+import { doesHolidayApplyToHall } from '../utils/holidayUtils';
 import {
   executeApproveBooking,
   executeRejectBooking,
@@ -57,15 +58,15 @@ export async function checkBookingConflict(
     return { hasConflict: true, reason: `Date is blocked: ${blocked.reason}` };
   }
 
-  // 3. Check Holidays (honoring system allowHolidayBookings policy)
+  // 3. Check Holidays (honoring system allowHolidayBookings policy and hall-scope aliases)
   if (!options?.allowHolidayBookings) {
     const hall = await client.hall.findUnique({ where: { id: hallId } });
-    const holiday = await client.holiday.findFirst({
+    const holidaysInRange = await client.holiday.findMany({
       where: {
         date: { gte: startDate, lte: endDate },
-        OR: [{ hallScope: 'ALL' }, { hallScope: hall?.name || '' }],
       },
     });
+    const holiday = holidaysInRange.find((h) => doesHolidayApplyToHall(h.hallScope, hall?.name));
     if (holiday) {
       return { hasConflict: true, reason: `Institutional Holiday on ${holiday.date}: ${holiday.name}` };
     }
