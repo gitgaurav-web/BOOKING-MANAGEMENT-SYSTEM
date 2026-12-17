@@ -2,24 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest, downloadFile } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  Archive,
   Trash2,
-  Download,
   AlertTriangle,
   HardDrive,
   FileSpreadsheet,
   FileCode,
   ShieldAlert,
-  Calendar,
   Filter,
   CheckCircle2,
   RefreshCw,
   FolderArchive,
-  Layers,
-  Sparkles,
-  Info,
   X,
   FileText,
+  CloudUpload,
+  ExternalLink,
 } from 'lucide-react';
 
 interface StorageMetrics {
@@ -39,7 +35,11 @@ interface StorageMetrics {
     orphanFilesCount: number;
     orphanBytes: number;
     formattedOrphanSize: string;
+    quotaBytes?: number;
+    formattedQuota?: string;
+    usagePercent?: number;
   };
+  driveConfigured?: boolean;
 }
 
 interface RangePreview {
@@ -79,6 +79,10 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
   const [showSamples, setShowSamples] = useState(false);
 
   // Modals & Action States
+  const [showDriveModal, setShowDriveModal] = useState(false);
+  const [deleteAfterDriveArchive, setDeleteAfterDriveArchive] = useState(true);
+  const [archivingToDrive, setArchivingToDrive] = useState(false);
+  const [lastDriveFolderUrl, setLastDriveFolderUrl] = useState<string | null>(null);
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [showOrphanModal, setShowOrphanModal] = useState(false);
   const [confirmationInput, setConfirmationInput] = useState('');
@@ -187,6 +191,52 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
     }
   };
 
+  const handleArchiveToDrive = async () => {
+    try {
+      setArchivingToDrive(true);
+      setLastDriveFolderUrl(null);
+      const res = await apiRequest<{
+        success: boolean;
+        driveFolderUrl: string;
+        driveFolderName: string;
+        archivedBookingsCount: number;
+        uploadedDocumentsCount: number;
+        deletedCount: number;
+        formattedFreedBytes: string;
+        message: string;
+      }>('/reports/archive-to-drive', {
+        method: 'POST',
+        body: JSON.stringify({
+          startDate,
+          endDate,
+          status: statusFilter,
+          deleteAfterArchive: deleteAfterDriveArchive,
+        }),
+      });
+
+      setShowDriveModal(false);
+      setLastDriveFolderUrl(res.driveFolderUrl || null);
+      setFeedbackMessage({
+        type: 'success',
+        text: res.message,
+      });
+
+      await loadMetrics();
+      await loadRangePreview();
+      if (onDataPurged) onDataPurged();
+    } catch (err: any) {
+      setShowDriveModal(false);
+      setFeedbackMessage({
+        type: 'error',
+        text:
+          err?.message ||
+          'Google Drive archive failed. No records were deleted from the database.',
+      });
+    } finally {
+      setArchivingToDrive(false);
+    }
+  };
+
   const handlePurgeRange = async () => {
     if (confirmationInput !== 'DELETE-CONFIRMED') {
       alert('Please type DELETE-CONFIRMED in exact uppercase to verify.');
@@ -279,13 +329,24 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
               : 'bg-rose-50 text-rose-900 border-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800'
           }`}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             {feedbackMessage.type === 'success' ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : (
               <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
             )}
             <p className="text-xs sm:text-sm font-semibold">{feedbackMessage.text}</p>
+            {feedbackMessage.type === 'success' && lastDriveFolderUrl && (
+              <a
+                href={lastDriveFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                <span>Open Drive Folder</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
           <button
             type="button"
@@ -367,15 +428,27 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
 
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block flex items-center justify-between">
-                <span>Uploads Storage</span>
+                <span>Uploads Storage (DB)</span>
                 <HardDrive className="w-3.5 h-3.5 text-indigo-500" />
               </span>
               <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1 block">
                 {metrics?.storage.formattedSize ?? '...'}
               </span>
               <span className="text-[10px] text-slate-500 mt-1 block font-medium">
-                {metrics?.storage.totalFiles || 0} permission letters on disk
+                {metrics?.storage.totalFiles || 0} permission letters ({metrics?.storage.usagePercent ?? 0}% of {metrics?.storage.formattedQuota || '1 GB'})
               </span>
+              <div className="mt-2 w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    (metrics?.storage.usagePercent || 0) >= 80
+                      ? 'bg-rose-500'
+                      : (metrics?.storage.usagePercent || 0) >= 60
+                      ? 'bg-amber-500'
+                      : 'bg-indigo-500'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(2, metrics?.storage.usagePercent || 0))}%` }}
+                />
+              </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
@@ -578,12 +651,62 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
             )}
           </div>
 
-          {/* Action Hub: Export vs Purge */}
+          {/* Neon Storage Warning Alert (>= 70%) */}
+          {metrics && (metrics.storage.usagePercent || 0) >= 70 && (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                <p className="font-extrabold">
+                  Database Storage at {metrics.storage.usagePercent}% ({metrics.storage.formattedSize} / {metrics.storage.formattedQuota || '1 GB'})
+                </p>
+                <p className="opacity-90">
+                  Use <strong>Save to Google Drive &amp; Free DB</strong> below to move older 6-month / 1-year records and PDF letters safely into your 15 GB institutional Google Drive.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Action Hub: Cloud Drive Archive, Local Export & Purge */}
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/80 via-indigo-50/60 to-slate-50 dark:from-emerald-950/20 dark:via-indigo-950/20 dark:to-slate-900 border border-emerald-200/80 dark:border-emerald-900/50 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <CloudUpload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>1-Click Google Drive Cloud Archive (15 GB Free Vault)</span>
+                </span>
+                {metrics?.driveConfigured ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    Drive Connected
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                    Drive Bridge Pending Config
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                Automatically saves CSV, JSON backup, and all attached PDF/JPG permission letters from the selected range into <strong>SSCE Portal Archives</strong> in Google Drive first — and cleans database space only after 100% verified upload.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteAfterDriveArchive(true);
+                setShowDriveModal(true);
+              }}
+              disabled={archivingToDrive || !preview || preview.matchingCount === 0}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-extrabold text-xs shadow-md shadow-emerald-600/20 transition cursor-pointer"
+            >
+              <CloudUpload className="w-4 h-4" />
+              <span>{archivingToDrive ? 'Archiving to Drive...' : 'Save to Google Drive & Free DB'}</span>
+            </button>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
             {/* Step 1: Export Actions */}
             <div className="space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-                Step 1: Institutional Archive / Export
+                Manual Local Export
               </span>
               <div className="flex items-center gap-2 flex-wrap">
                 <button
@@ -610,7 +733,7 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
             {/* Step 2: Safe Hard Deletion */}
             <div className="space-y-1 sm:text-right">
               <span className="text-[10px] font-bold text-rose-500 uppercase tracking-widest block">
-                Step 2: Hard Purge &amp; File Cleanup
+                Manual Hard Purge (Without Drive Sync)
               </span>
               <button
                 type="button"
@@ -628,6 +751,86 @@ export const DataArchivalManager: React.FC<DataArchivalManagerProps> = ({ onData
           </div>
         </div>
       </div>
+
+      {/* =========================================================================
+          MODAL 0: Google Drive 1-Click Archive & DB Free Confirmation
+      ========================================================================= */}
+      {showDriveModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full border-2 border-emerald-500/50 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 bg-gradient-to-r from-emerald-700 to-teal-700 text-white flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <CloudUpload className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <h4 className="text-base font-extrabold tracking-tight">
+                  Archive Selection to Google Drive
+                </h4>
+                <p className="text-xs text-emerald-100">
+                  Fail-safe upload before database cleanup
+                </p>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-950 dark:text-emerald-200 space-y-2">
+                <p className="font-bold">
+                  Ready to archive{' '}
+                  <span className="underline font-black">{preview?.matchingCount || 0} bookings</span>{' '}
+                  and{' '}
+                  <span className="underline font-black">{preview?.withAttachmentsCount || 0} attached letters</span>{' '}
+                  ({preview?.formattedEstimatedSize || '0 Bytes'}) to Google Drive:
+                </p>
+                <ul className="list-disc pl-4 space-y-1 text-[11px] opacity-90">
+                  <li>Date Range: <strong>{startDate}</strong> to <strong>{endDate}</strong> ({statusFilter})</li>
+                  <li>Destination: <strong>venues.portal@gmail.com → SSCE Portal Archives</strong></li>
+                  <li>Includes CSV spreadsheet, JSON data backup, and all HOD approval letters.</li>
+                  <li>If any file fails to upload to Drive, <strong>zero records</strong> will be deleted from PostgreSQL.</li>
+                </ul>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deleteAfterDriveArchive}
+                  onChange={(e) => setDeleteAfterDriveArchive(e.target.checked)}
+                  disabled={archivingToDrive}
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="text-xs text-slate-700 dark:text-slate-200 font-semibold leading-snug">
+                  Remove these archived bookings &amp; files from the Neon Database immediately after 100% verified Google Drive upload (recommended to free space).
+                </span>
+              </label>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDriveModal(false)}
+                  disabled={archivingToDrive}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleArchiveToDrive}
+                  disabled={archivingToDrive}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs shadow-md shadow-emerald-600/20 transition cursor-pointer"
+                >
+                  <CloudUpload className={`w-4 h-4 ${archivingToDrive ? 'animate-bounce' : ''}`} />
+                  <span>
+                    {archivingToDrive
+                      ? 'Uploading to Drive (Please wait)...'
+                      : deleteAfterDriveArchive
+                      ? 'Confirm Archive & Free DB'
+                      : 'Confirm Backup to Drive Only'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           MODAL 1: Safe Hard Purge Confirmation

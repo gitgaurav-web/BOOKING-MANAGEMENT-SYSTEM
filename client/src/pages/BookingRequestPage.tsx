@@ -73,6 +73,7 @@ export const BookingRequestPage: React.FC = () => {
   const [attachmentUrl, setAttachmentUrl] = useState<string>('');
   const [uploadingFile, setUploadingFile] = useState<boolean>(false);
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [additionalNotes, setAdditionalNotes] = useState<string>('');
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
 
@@ -238,12 +239,24 @@ export const BookingRequestPage: React.FC = () => {
     }
   };
 
+  const MAX_UPLOAD_BYTES = 1 * 1024 * 1024; // 1 MB strict institutional limit
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.size > MAX_UPLOAD_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+      const msg = `Selected file (${sizeMb} MB) exceeds the 1 MB limit. Please compress the file under 1 MB yourself, preview it to verify readability, and upload again.`;
+      setUploadError(msg);
+      setError(msg);
+      e.target.value = '';
+      return;
+    }
+
     try {
       setUploadingFile(true);
+      setUploadError(null);
       setError(null);
       const formData = new FormData();
       formData.append('file', file);
@@ -263,7 +276,10 @@ export const BookingRequestPage: React.FC = () => {
       setAttachmentUrl(data.url);
       setUploadedFileName(data.originalName || file.name);
     } catch (err: any) {
-      setError(err.message || 'File upload failed');
+      const msg = err.message || 'File upload failed';
+      setUploadError(msg);
+      setError(msg);
+      e.target.value = '';
     } finally {
       setUploadingFile(false);
     }
@@ -1503,7 +1519,7 @@ export const BookingRequestPage: React.FC = () => {
               </label>
               </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
-              Upload signed approval letter from HOD, Dean, or Principal if available (PDF, JPG, PNG, DOC up to 10MB). <span className="font-medium text-slate-700 dark:text-slate-300">Aap bina letter upload kiye bhi form submit kar sakte hain.</span>
+              Upload signed approval letter from HOD, Dean, or Principal if available (PDF, JPG, PNG, DOC — <strong className="text-slate-700 dark:text-slate-200">strict max 1 MB</strong>). Compress files under 1 MB and verify clarity yourself before uploading. <span className="font-medium text-slate-700 dark:text-slate-300">Aap bina letter upload kiye bhi form submit kar sakte hain.</span>
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <input
@@ -1527,6 +1543,7 @@ export const BookingRequestPage: React.FC = () => {
                     onClick={() => {
                       setAttachmentUrl('');
                       setUploadedFileName('');
+                      setUploadError(null);
                     }}
                     title="Remove attached document"
                     className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white dark:hover:bg-slate-800 transition"
@@ -1536,6 +1553,11 @@ export const BookingRequestPage: React.FC = () => {
                 </div>
               )}
             </div>
+            {uploadError && (
+              <p className="mt-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-2 rounded-xl">
+                {uploadError}
+              </p>
+            )}
           </div>
         </div>
 

@@ -4,27 +4,24 @@ import path from 'path';
 import { prisma } from '../prisma';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getLocalIsoDate, isValidStrictIsoDate } from '../utils/dateValidation';
-import { getUploadDirectory } from './upload';
 import { logActivity } from '../utils/helpers';
 import { apiMutationRateLimiter } from '../middleware/rateLimiter';
 
+import {
+  archiveBookingsToGoogleDrive,
+  buildBookingsArchiveCsv,
+  collectStorageInventory,
+  estimateBookingsAttachmentBytes,
+  formatBytes,
+  isDriveArchiveConfigured,
+  NEON_FREE_QUOTA_BYTES,
+  pingDriveArchiveBridge,
+  purgeBookingsAndFiles,
+  sanitizeCsvCell,
+} from '../services/driveArchiveService';
+import { getUploadDirectory } from './upload';
+
 const router = Router();
-
-// Prevent CSV / Excel formula injection (CWE-1236)
-function sanitizeCsvCell(value: unknown): string {
-  const str = String(value ?? '');
-  const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-  return `"${formulaSafe.replace(/"/g, '""')}"`;
-}
-
-function formatBytes(bytes: number, decimals = 2): string {
-  if (bytes === 0) return '0 Bytes';
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-}
 
 // GET /api/reports/summary
 router.get('/summary', authenticate, requireRole('COO', 'ADMIN', 'SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
@@ -238,41 +235,12 @@ router.get('/storage-metrics', authenticate, requireRole('SUPER_ADMIN'), async (
       prisma.booking.count({ where: { status: 'CANCELLED' } }),
     ]);
 
-    // Inspect upload directory
-    const uploadDir = getUploadDirectory();
-    let totalFiles = 0;
-    let totalBytes = 0;
-    let orphanFilesCount = 0;
-    let orphanBytes = 0;
-
-    if (fs.existsSync(uploadDir)) {
-      const dirEntries = fs.readdirSync(uploadDir);
-      const allBookingsWithAttachment = await prisma.booking.findMany({
-        where: { attachmentUrl: { not: null } },
-        select: { attachmentUrl: true },
-      });
-
-      const activeFilenames = new Set(
-        allBookingsWithAttachment
-          .map((b) => (b.attachmentUrl ? path.basename(b.attachmentUrl.split('?')[0]) : null))
-          .filter(Boolean)
-      );
-
-      for (const entry of dirEntries) {
-        try {
-          const fullPath = path.join(uploadDir, entry);
-          const stat = fs.statSync(fullPath);
-          if (stat.isFile()) {
-            totalFiles++;
-            totalBytes += stat.size;
-            if (!activeFilenames.has(entry)) {
-              orphanFilesCount++;
-              orphanBytes += stat.size;
-            }
-          }
-        } catch {}
-      }
-    }
+    // Inspect combined Neon DB + disk upload storage accurately
+    const inventory = await collectStorageInventory();
+    const usagePercent = Math.min(
+      100,
+      Math.round((inventory.totalBytes / NEON_FREE_QUOTA_BYTES) * 1000) / 10
+    );
 
     res.json({
       totalBookings,
@@ -285,13 +253,17 @@ router.get('/storage-metrics', authenticate, requireRole('SUPER_ADMIN'), async (
         cancelled: cancelledCount,
       },
       storage: {
-        totalFiles,
-        totalBytes,
-        formattedSize: formatBytes(totalBytes),
-        orphanFilesCount,
-        orphanBytes,
-        formattedOrphanSize: formatBytes(orphanBytes),
+        totalFiles: inventory.totalFiles,
+        totalBytes: inventory.totalBytes,
+        formattedSize: formatBytes(inventory.totalBytes),
+        orphanFilesCount: inventory.orphanFilesCount,
+        orphanBytes: inventory.orphanBytes,
+        formattedOrphanSize: formatBytes(inventory.orphanBytes),
+        quotaBytes: NEON_FREE_QUOTA_BYTES,
+        formattedQuota: formatBytes(NEON_FREE_QUOTA_BYTES),
+        usagePercent,
       },
+      driveConfigured: isDriveArchiveConfigured(),
     });
   } catch (error) {
     console.error('Storage metrics error:', error);
@@ -328,20 +300,7 @@ router.get('/range-preview', authenticate, requireRole('SUPER_ADMIN'), async (re
       },
     });
 
-    let estimatedBytes = 0;
-    const uploadDir = getUploadDirectory();
-    for (const b of bookingsWithAttachments) {
-      if (b.attachmentUrl) {
-        try {
-          const filename = path.basename(b.attachmentUrl.split('?')[0]);
-          const fullPath = path.join(uploadDir, filename);
-          if (fs.existsSync(fullPath)) {
-            const stat = fs.statSync(fullPath);
-            estimatedBytes += stat.size;
-          }
-        } catch {}
-      }
-    }
+    const estimatedBytes = await estimateBookingsAttachmentBytes(bookingsWithAttachments);
 
     const samples = await prisma.booking.findMany({
       where: filterWhere,
@@ -413,53 +372,7 @@ router.get('/export-range', authenticate, requireRole('SUPER_ADMIN'), async (req
       return;
     }
 
-    const headers = [
-      'Booking ID',
-      'Event Name',
-      'Hall Name',
-      'Start Date',
-      'End Date',
-      'Time Slot',
-      'Booking Type',
-      'Department',
-      'Requested By',
-      'Contact Email',
-      'Contact Number',
-      'Status',
-      'Purpose',
-      'Participants',
-      'VIP Guests',
-      'Mementos',
-      'Attachment URL',
-      'Admin Notes',
-      'Rejection Reason',
-      'Created At',
-    ];
-
-    const rows = bookings.map((b) => [
-      sanitizeCsvCell(b.bookingId),
-      sanitizeCsvCell(b.eventName || ''),
-      sanitizeCsvCell(b.hall?.name || ''),
-      sanitizeCsvCell(b.bookingDate),
-      sanitizeCsvCell(b.endDate || b.bookingDate),
-      sanitizeCsvCell(`${b.startTime} - ${b.endTime}`),
-      sanitizeCsvCell(b.bookingType),
-      sanitizeCsvCell(b.department?.name || 'N/A'),
-      sanitizeCsvCell(b.requestedBy || ''),
-      sanitizeCsvCell(b.email || ''),
-      sanitizeCsvCell(b.contactNumber || ''),
-      sanitizeCsvCell(b.status),
-      sanitizeCsvCell(b.purpose || ''),
-      sanitizeCsvCell(b.participantCount || 0),
-      sanitizeCsvCell(b.guestCount || 0),
-      sanitizeCsvCell(b.mementoCount || 0),
-      sanitizeCsvCell(b.attachmentUrl || ''),
-      sanitizeCsvCell(b.adminNotes || ''),
-      sanitizeCsvCell(b.rejectionReason || ''),
-      sanitizeCsvCell(b.createdAt.toISOString()),
-    ]);
-
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csvContent = buildBookingsArchiveCsv(bookings);
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
@@ -526,57 +439,162 @@ router.post('/purge-range', authenticate, requireRole('SUPER_ADMIN'), apiMutatio
       return;
     }
 
-    // 2. Physical File Cleanup in uploads folder
-    let deletedFilesCount = 0;
-    let freedBytes = 0;
-    const uploadDir = getUploadDirectory();
+    // 2. Delete physical/DB files and database records atomically
+    const { deletedCount, deletedFilesCount, freedBytes } = await purgeBookingsAndFiles(
+      matchingBookings,
+      filterWhere
+    );
 
-    for (const b of matchingBookings) {
-      if (b.attachmentUrl) {
-        try {
-          const cleanFilename = path.basename(b.attachmentUrl.split('?')[0]);
-          const filePath = path.join(uploadDir, cleanFilename);
-          if (filePath.startsWith(uploadDir) && fs.existsSync(filePath)) {
-            const stat = fs.statSync(filePath);
-            freedBytes += stat.size;
-            fs.unlinkSync(filePath);
-            deletedFilesCount++;
-          }
-          const dbDeleted = await prisma.uploadedFile.deleteMany({ where: { filename: cleanFilename } });
-          if (dbDeleted.count > 0 && !fs.existsSync(filePath)) {
-            deletedFilesCount += dbDeleted.count;
-          }
-        } catch (fileErr) {
-          console.error(`Failed to delete physical file for booking ${b.bookingId}:`, fileErr);
-        }
-      }
-    }
-
-    // 3. Delete database records
-    const deleteResult = await prisma.booking.deleteMany({
-      where: filterWhere,
-    });
-
-    // 4. Audit Log
+    // 3. Audit Log
     await logActivity(
       req.user?.id || null,
       'DATA_PURGE',
       'BOOKING_ARCHIVE',
       null,
-      `Super Admin purged ${deleteResult.count} bookings (${startDate} to ${endDate}, filter: ${status || 'ALL'}). Cleaned ${deletedFilesCount} documents (${formatBytes(freedBytes)} disk space freed).`
+      `Super Admin purged ${deletedCount} bookings (${startDate} to ${endDate}, filter: ${status || 'ALL'}). Cleaned ${deletedFilesCount} documents (${formatBytes(freedBytes)} storage freed).`
     );
 
     res.json({
       success: true,
-      deletedCount: deleteResult.count,
+      deletedCount,
       deletedFilesCount,
       freedBytes,
       formattedFreedBytes: formatBytes(freedBytes),
-      message: `Successfully purged ${deleteResult.count} bookings and cleaned up ${deletedFilesCount} associated files (${formatBytes(freedBytes)} freed).`,
+      message: `Successfully purged ${deletedCount} bookings and cleaned up ${deletedFilesCount} associated files (${formatBytes(freedBytes)} freed).`,
     });
   } catch (error: any) {
     console.error('Purge range error:', error);
     res.status(500).json({ error: error.message || 'Failed to purge booking archives.' });
+  }
+});
+
+// GET /api/reports/drive-status (Super Admin Only - Check Google Drive bridge connectivity)
+router.get('/drive-status', authenticate, requireRole('SUPER_ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
+  const status = await pingDriveArchiveBridge();
+  res.json({
+    configured: isDriveArchiveConfigured(),
+    ...status,
+  });
+});
+
+// POST /api/reports/archive-to-drive (Super Admin Only - Save CSV, JSON & Letters to Google Drive, then optionally delete from DB)
+router.post('/archive-to-drive', authenticate, requireRole('SUPER_ADMIN'), apiMutationRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { startDate, endDate, status = 'ALL', deleteAfterArchive = true } = req.body || {};
+
+    if (!startDate || !isValidStrictIsoDate(startDate) || !endDate || !isValidStrictIsoDate(endDate)) {
+      res.status(400).json({
+        error: 'Invalid date parameters. Both startDate and endDate must be valid YYYY-MM-DD dates.',
+      });
+      return;
+    }
+
+    if (startDate > endDate) {
+      res.status(400).json({
+        error: 'Start date cannot be after end date.',
+      });
+      return;
+    }
+
+    if (!isDriveArchiveConfigured()) {
+      res.status(503).json({
+        error:
+          'Google Drive archive bridge is not configured on this server (DRIVE_WEBHOOK_URL missing). Please complete the Drive Apps Script setup first.',
+      });
+      return;
+    }
+
+    const filterWhere: Record<string, any> = {
+      bookingDate: {
+        gte: startDate,
+        lte: endDate,
+      },
+    };
+    if (status && status !== 'ALL') {
+      filterWhere.status = status;
+    }
+
+    const bookings = await prisma.booking.findMany({
+      where: filterWhere,
+      include: {
+        hall: { select: { name: true, code: true } },
+        department: { select: { name: true, code: true } },
+        user: { select: { name: true, email: true, phone: true } },
+      },
+      orderBy: { bookingDate: 'desc' },
+    });
+
+    if (bookings.length === 0) {
+      res.status(404).json({
+        error: 'No bookings found in this selected range to archive to Google Drive.',
+      });
+      return;
+    }
+
+    // Step 1: Upload complete CSV, JSON, summary & every attached PDF/JPG to Google Drive first.
+    // Throws immediately on any failure so DB records stay 100% untouched if backup fails.
+    const driveResult = await archiveBookingsToGoogleDrive({
+      bookings,
+      startDate,
+      endDate,
+      statusFilter: status || 'ALL',
+      operatorEmail: req.user?.email || 'iqac@sairamce.edu.in',
+    });
+
+    // Step 2: ONLY after 100% verified Drive backup, remove archived records & attachments from DB if requested.
+    let deletedCount = 0;
+    let deletedFilesCount = 0;
+    let freedBytes = 0;
+
+    if (deleteAfterArchive !== false) {
+      const purgeRes = await purgeBookingsAndFiles(
+        bookings.map((b) => ({
+          id: b.id,
+          bookingId: b.bookingId,
+          attachmentUrl: b.attachmentUrl,
+        })),
+        filterWhere
+      );
+      deletedCount = purgeRes.deletedCount;
+      deletedFilesCount = purgeRes.deletedFilesCount;
+      freedBytes = purgeRes.freedBytes;
+    }
+
+    await logActivity(
+      req.user?.id || null,
+      deleteAfterArchive !== false ? 'DRIVE_ARCHIVE_AND_PURGE' : 'DRIVE_ARCHIVE_BACKUP',
+      'BOOKING_ARCHIVE',
+      null,
+      `IQAC archived ${bookings.length} bookings (${startDate} to ${endDate}, filter: ${status || 'ALL'}) and ${driveResult.uploadedDocumentsCount} permission letters to Google Drive folder "${driveResult.folderName}" (${driveResult.folderUrl}).${
+        deleteAfterArchive !== false
+          ? ` Freed ${formatBytes(freedBytes)} (${deletedCount} bookings, ${deletedFilesCount} stored files removed from database).`
+          : ' Database records kept intact.'
+      }`
+    );
+
+    res.json({
+      success: true,
+      driveFolderUrl: driveResult.folderUrl,
+      driveFolderName: driveResult.folderName,
+      archivedBookingsCount: bookings.length,
+      uploadedDocumentsCount: driveResult.uploadedDocumentsCount,
+      missingAttachmentsCount: driveResult.missingAttachmentsCount,
+      deletedCount,
+      deletedFilesCount,
+      freedBytes,
+      formattedFreedBytes: formatBytes(freedBytes),
+      message:
+        deleteAfterArchive !== false
+          ? `Saved ${bookings.length} bookings + ${driveResult.uploadedDocumentsCount} documents safely to Google Drive (${driveResult.folderName}) and freed ${formatBytes(freedBytes)} from database!`
+          : `Saved ${bookings.length} bookings + ${driveResult.uploadedDocumentsCount} documents to Google Drive (${driveResult.folderName}).`,
+    });
+  } catch (error: any) {
+    console.error('Archive to Google Drive error:', error);
+    res.status(500).json({
+      error:
+        error?.message ||
+        'Google Drive archive failed. No records were deleted from the database.',
+    });
   }
 });
 
@@ -592,39 +610,43 @@ router.post('/purge-orphans', authenticate, requireRole('SUPER_ADMIN'), apiMutat
       return;
     }
 
+    const inventory = await collectStorageInventory();
     const uploadDir = getUploadDirectory();
-    if (!fs.existsSync(uploadDir)) {
-      res.json({ success: true, deletedCount: 0, freedBytes: 0, formattedFreedBytes: '0 Bytes' });
-      return;
-    }
-
-    const dirEntries = fs.readdirSync(uploadDir);
-    const allBookingsWithAttachment = await prisma.booking.findMany({
-      where: { attachmentUrl: { not: null } },
-      select: { attachmentUrl: true },
-    });
-
-    const activeFilenames = new Set(
-      allBookingsWithAttachment
-        .map((b) => (b.attachmentUrl ? path.basename(b.attachmentUrl.split('?')[0]) : null))
-        .filter(Boolean)
-    );
-
     let deletedOrphanCount = 0;
     let freedOrphanBytes = 0;
+    const deletedNames = new Set<string>();
 
-    for (const entry of dirEntries) {
-      if (!activeFilenames.has(entry)) {
-        try {
-          const fullPath = path.join(uploadDir, entry);
+    for (const entry of inventory.orphanDiskFilenames) {
+      try {
+        const fullPath = path.join(uploadDir, entry);
+        if (fullPath.startsWith(uploadDir) && fs.existsSync(fullPath)) {
           const stat = fs.statSync(fullPath);
           if (stat.isFile()) {
             freedOrphanBytes += stat.size;
             fs.unlinkSync(fullPath);
+            deletedNames.add(entry);
             deletedOrphanCount++;
           }
-        } catch {}
+        }
+      } catch {
+        // Skip locked file
       }
+    }
+
+    if (inventory.orphanDbFilenames.length > 0) {
+      const dbOrphans = await prisma.uploadedFile.findMany({
+        where: { filename: { in: inventory.orphanDbFilenames } },
+        select: { filename: true, size: true },
+      });
+      for (const row of dbOrphans) {
+        if (!deletedNames.has(row.filename)) {
+          freedOrphanBytes += row.size;
+          deletedOrphanCount++;
+        }
+      }
+      await prisma.uploadedFile.deleteMany({
+        where: { filename: { in: inventory.orphanDbFilenames } },
+      });
     }
 
     await logActivity(
@@ -632,7 +654,7 @@ router.post('/purge-orphans', authenticate, requireRole('SUPER_ADMIN'), apiMutat
       'ORPHAN_PURGE',
       'STORAGE',
       null,
-      `Super Admin purged ${deletedOrphanCount} orphan files (${formatBytes(freedOrphanBytes)} disk space freed).`
+      `Super Admin purged ${deletedOrphanCount} orphan files (${formatBytes(freedOrphanBytes)} storage freed).`
     );
 
     res.json({

@@ -3,8 +3,13 @@ import test from 'node:test';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../prisma';
-import { getUploadDirectory } from '../routes/upload';
+import { getUploadDirectory, MAX_UPLOAD_FILE_BYTES } from '../routes/upload';
 import { isValidStrictIsoDate } from '../utils/dateValidation';
+import {
+  archiveBookingsToGoogleDrive,
+  buildBookingsArchiveCsv,
+  collectStorageInventory,
+} from '../services/driveArchiveService';
 
 test('Archival & Purge: Date Validation strictly enforces ISO format', () => {
   assert.strictEqual(isValidStrictIsoDate('2026-05-15'), true);
@@ -89,4 +94,82 @@ test('Style A Booking ID: Pattern and Component Generation', () => {
   assert.strictEqual(regex.test(id1), true);
   assert.strictEqual(regex.test(id3), true);
   assert.strictEqual(regex.test(id4), true);
+});
+
+test('Upload Limit: Strict 1 MB file cap is enforced', () => {
+  assert.strictEqual(MAX_UPLOAD_FILE_BYTES, 1 * 1024 * 1024);
+});
+
+test('Drive Archive: CSV builder neutralizes formula injection and preserves booking columns', () => {
+  const csv = buildBookingsArchiveCsv([
+    {
+      bookingId: 'SH-DEC26-001',
+      eventName: '=HYPERLINK("http://bad")',
+      hall: { name: 'Leo Muthu Central Seminar Hall' },
+      bookingDate: '2026-12-10',
+      endDate: '2026-12-10',
+      startTime: '09:00',
+      endTime: '13:00',
+      bookingType: 'HALF_DAY',
+      department: { name: 'Computer Science' },
+      requestedBy: 'Dr. Test',
+      email: 'faculty.cse@sairamce.edu.in',
+      contactNumber: '9999999999',
+      status: 'APPROVED',
+      purpose: '+SUM(1,2)',
+      participantCount: 120,
+      guestCount: 2,
+      mementoCount: 1,
+      attachmentUrl: '/uploads/test.pdf',
+      adminNotes: 'Approved',
+      rejectionReason: '',
+      createdAt: new Date('2026-12-01T10:00:00Z'),
+    },
+  ]);
+
+  assert.strictEqual(csv.includes('SH-DEC26-001'), true);
+  assert.strictEqual(csv.includes('"\'=HYPERLINK(""http://bad"")"'), true);
+  assert.strictEqual(csv.includes('"\'+SUM(1,2)"'), true);
+});
+
+test('Storage Inventory: Detects combined DB and disk orphans accurately', async () => {
+  const uploadDir = getUploadDirectory();
+  const orphanName = `test-inv-orphan-${Date.now()}.pdf`;
+  const orphanPath = path.join(uploadDir, orphanName);
+  const content = '%PDF-1.4 inventory test content';
+  fs.writeFileSync(orphanPath, content);
+
+  try {
+    const inventory = await collectStorageInventory();
+    assert.strictEqual(inventory.orphanDiskFilenames.includes(orphanName), true);
+    assert.ok(inventory.orphanFilesCount >= 1);
+    assert.ok(inventory.orphanBytes >= Buffer.byteLength(content));
+  } finally {
+    if (fs.existsSync(orphanPath)) {
+      fs.unlinkSync(orphanPath);
+    }
+  }
+});
+
+test('Drive Archive Safety: Rejects cleanly if DRIVE_WEBHOOK_URL is unset so DB is untouched', async () => {
+  const previousUrl = process.env.DRIVE_WEBHOOK_URL;
+  delete process.env.DRIVE_WEBHOOK_URL;
+
+  try {
+    await assert.rejects(
+      async () =>
+        archiveBookingsToGoogleDrive({
+          bookings: [],
+          startDate: '2026-01-01',
+          endDate: '2026-06-30',
+          statusFilter: 'ALL',
+          operatorEmail: 'iqac@sairamce.edu.in',
+        }),
+      /DRIVE_WEBHOOK_URL/i
+    );
+  } finally {
+    if (previousUrl !== undefined) {
+      process.env.DRIVE_WEBHOOK_URL = previousUrl;
+    }
+  }
 });

@@ -29,9 +29,11 @@ const shouldStoreInDatabase = (): boolean => {
   );
 };
 
+export const MAX_UPLOAD_FILE_BYTES = 1 * 1024 * 1024; // Strict 1 MB limit to keep ~1,000+ events/yr inside Neon 1 GB free tier
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  limits: { fileSize: MAX_UPLOAD_FILE_BYTES },
   fileFilter: (_req, file, cb) => {
     const allowedExts = ['.pdf', '.png', '.jpg', '.jpeg', '.doc', '.docx'];
     const allowedMimes = [
@@ -93,7 +95,25 @@ function verifyFileSignature(buffer: Buffer, ext: string): boolean {
   }
 }
 
-router.post('/', authenticate, apiMutationRateLimiter, upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
+const handleSingleFileUpload = (req: AuthRequest, res: Response, next: (err?: any) => void) => {
+  upload.single('file')(req as any, res as any, (err: any) => {
+    if (!err) {
+      return next();
+    }
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(400).json({
+        error:
+          'File size exceeds the strict 1 MB limit. Please compress your PDF/image under 1 MB and verify its clarity before uploading.',
+      });
+      return;
+    }
+    res.status(400).json({
+      error: err.message || 'Invalid upload request. Only PDF, JPG, PNG, and DOC files under 1 MB are allowed.',
+    });
+  });
+};
+
+router.post('/', authenticate, apiMutationRateLimiter, handleSingleFileUpload, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.file) {
       res.status(400).json({ error: 'No file uploaded.' });

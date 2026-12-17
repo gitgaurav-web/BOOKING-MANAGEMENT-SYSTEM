@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { DataArchivalManager } from '../../components/admin/DataArchivalManager';
 import {
   Building2,
   Calendar,
@@ -230,6 +231,9 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* IQAC (Super Admin) Direct Google Drive Archive & Storage Management */}
+      <DataArchivalManager onDataPurged={loadSummary} />
     </div>
   );
 };
