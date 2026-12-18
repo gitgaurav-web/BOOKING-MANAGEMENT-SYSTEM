@@ -18,8 +18,74 @@ import {
 import confetti from 'canvas-confetti';
 import { apiRequest, getAuthToken } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { useSettings, parseBookingTerms, parseBookingPurposes } from '../contexts/SettingsContext';
+import { useSettings, parseBookingTerms, parseBookingPurposes, parseEquipmentCategories } from '../contexts/SettingsContext';
 import { Hall, Department } from '../types';
+
+const EQUIPMENT_COLOR_STYLES: Record<string, {
+  activeCard: string;
+  checkbox: string;
+  divider: string;
+  subLabel: string;
+  activeChip: string;
+  inactiveHover: string;
+}> = {
+  blue: {
+    activeCard: 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/50',
+    checkbox: 'text-blue-600 focus:ring-blue-500',
+    divider: 'border-blue-200/60 dark:border-blue-900/60',
+    subLabel: 'text-blue-700 dark:text-blue-300',
+    activeChip: 'bg-blue-600 text-white border-blue-600 shadow-xs',
+    inactiveHover: 'hover:border-blue-400',
+  },
+  indigo: {
+    activeCard: 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500/50',
+    checkbox: 'text-indigo-600 focus:ring-indigo-500',
+    divider: 'border-indigo-200/60 dark:border-indigo-900/60',
+    subLabel: 'text-indigo-700 dark:text-indigo-300',
+    activeChip: 'bg-indigo-600 text-white border-indigo-600 shadow-xs',
+    inactiveHover: 'hover:border-indigo-400',
+  },
+  emerald: {
+    activeCard: 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 ring-1 ring-emerald-500/50',
+    checkbox: 'text-emerald-600 focus:ring-emerald-500',
+    divider: 'border-emerald-200/60 dark:border-emerald-900/60',
+    subLabel: 'text-emerald-700 dark:text-emerald-300',
+    activeChip: 'bg-emerald-600 text-white border-emerald-600 shadow-xs',
+    inactiveHover: 'hover:border-emerald-400',
+  },
+  sky: {
+    activeCard: 'border-sky-500 bg-sky-50/40 dark:bg-sky-950/20 ring-1 ring-sky-500/50',
+    checkbox: 'text-sky-600 focus:ring-sky-500',
+    divider: 'border-sky-200/60 dark:border-sky-900/60',
+    subLabel: 'text-sky-700 dark:text-sky-300',
+    activeChip: 'bg-sky-600 text-white border-sky-600 shadow-xs',
+    inactiveHover: 'hover:border-sky-400',
+  },
+  cyan: {
+    activeCard: 'border-cyan-500 bg-cyan-50/40 dark:bg-cyan-950/20 ring-1 ring-cyan-500/50',
+    checkbox: 'text-cyan-600 focus:ring-cyan-500',
+    divider: 'border-cyan-200/60 dark:border-cyan-900/60',
+    subLabel: 'text-cyan-700 dark:text-cyan-300',
+    activeChip: 'bg-cyan-600 text-white border-cyan-600 shadow-xs',
+    inactiveHover: 'hover:border-cyan-400',
+  },
+  amber: {
+    activeCard: 'border-amber-500 bg-amber-50/40 dark:bg-amber-950/20 ring-1 ring-amber-500/50',
+    checkbox: 'text-amber-600 focus:ring-amber-500',
+    divider: 'border-amber-200/60 dark:border-amber-900/60',
+    subLabel: 'text-amber-700 dark:text-amber-300',
+    activeChip: 'bg-amber-600 text-white border-amber-600 shadow-xs',
+    inactiveHover: 'hover:border-amber-400',
+  },
+  purple: {
+    activeCard: 'border-purple-500 bg-purple-50/40 dark:bg-purple-950/20 ring-1 ring-purple-500/50',
+    checkbox: 'text-purple-600 focus:ring-purple-500',
+    divider: 'border-purple-200/60 dark:border-purple-900/60',
+    subLabel: 'text-purple-700 dark:text-purple-300',
+    activeChip: 'bg-purple-600 text-white border-purple-600 shadow-xs',
+    inactiveHover: 'hover:border-purple-400',
+  },
+};
 
 export const BookingRequestPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -132,8 +198,15 @@ export const BookingRequestPage: React.FC = () => {
   };
 
   useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     loadFormData();
   }, []);
+
+  useEffect(() => {
+    if (!loading) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [loading]);
 
   useEffect(() => {
     if (!user) return;
@@ -208,12 +281,17 @@ export const BookingRequestPage: React.FC = () => {
     }
   };
 
-  const REQUIREMENT_CATEGORY_CHILDREN: Record<string, string[]> = {
-    Microphone: ['Handheld Cordless Mic', 'Collar / Lapel Mic', 'Podium Gooseneck Mic'],
-    'Audio System': ['Still Photography', 'HD Video Recording', 'Live Video Telecast', 'Stage Return Monitors', 'Recording'],
-    Projector: ['Stage HDMI Interface', 'Wireless Presentation Clicker', 'Dual Screen Display'],
-    'Stage Lighting': ['Stage Focus Lights', 'Dignitary Stage Chairs', 'Podium Stand & Banner Frame'],
-  };
+  const equipmentCategories = parseEquipmentCategories(settings.equipmentCategoriesCatalog);
+  const categoryChildrenMap: Record<string, string[]> = {};
+  for (const cat of equipmentCategories) {
+    if (cat.options.length > 0) {
+      const childIds = cat.options.map((opt) => opt.id);
+      if (cat.id === 'Audio System' && !childIds.includes('Recording')) {
+        childIds.push('Recording');
+      }
+      categoryChildrenMap[cat.id] = childIds;
+    }
+  }
 
   const customCatalogItems = (settings.customEquipmentCatalog || '')
     .split(',')
@@ -244,7 +322,7 @@ export const BookingRequestPage: React.FC = () => {
       if (!isOtherActive && customCatalogSet.has(lower)) continue;
 
       // Replace generic category wrapper if any specific child inside it was chosen
-      const children = REQUIREMENT_CATEGORY_CHILDREN[trimmed];
+      const children = categoryChildrenMap[trimmed];
       if (children && children.some((child) => selected.includes(child))) {
         continue;
       }
@@ -264,8 +342,8 @@ export const BookingRequestPage: React.FC = () => {
   const toggleRequirement = (req: string) => {
     if (specialRequirements.includes(req)) {
       let itemsToRemove: string[] = [req];
-      if (REQUIREMENT_CATEGORY_CHILDREN[req]) {
-        itemsToRemove = [...itemsToRemove, ...REQUIREMENT_CATEGORY_CHILDREN[req]];
+      if (categoryChildrenMap[req]) {
+        itemsToRemove = [...itemsToRemove, ...categoryChildrenMap[req]];
       } else if (req === 'Other') {
         itemsToRemove = [...itemsToRemove, ...customCatalogItems];
         setOtherCustomReq('');
@@ -1286,264 +1364,88 @@ export const BookingRequestPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {/* 1. Microphone Card with Sub-options */}
-            <div
-              className={`p-3.5 rounded-2xl border transition-all ${
-                specialRequirements.includes('Microphone')
-                  ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/50'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
-              }`}
-            >
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
-                  <span>🎙️</span>
-                  <span>Microphone Setup</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={specialRequirements.includes('Microphone')}
-                  onChange={() => toggleRequirement('Microphone')}
-                  className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
-                />
-              </label>
+            {equipmentCategories.map((cat) => {
+              const palette = EQUIPMENT_COLOR_STYLES[cat.color] || EQUIPMENT_COLOR_STYLES.blue;
+              const isSelected = specialRequirements.includes(cat.id);
 
-              {specialRequirements.includes('Microphone') && (
-                <div className="mt-3 pt-2.5 border-t border-blue-200/60 dark:border-blue-900/60 space-y-1.5 animate-in fade-in zoom-in-95">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
-                    Choose Mic Types:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'Handheld Cordless Mic', label: 'Handmic (Cordless)' },
-                      { id: 'Collar / Lapel Mic', label: 'Collar / Handsfree' },
-                      { id: 'Podium Gooseneck Mic', label: 'Podium Mic' },
-                    ].map((mic) => {
-                      const isChecked = specialRequirements.includes(mic.id);
-                      return (
-                        <button
-                          type="button"
-                          key={mic.id}
-                          onClick={() => toggleRequirement(mic.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1 ${
-                            isChecked
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-blue-400'
-                          }`}
-                        >
-                          <span>{isChecked ? '✓' : '+'}</span>
-                          <span>{mic.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+              if (cat.options.length === 0) {
+                return (
+                  <label
+                    key={cat.id}
+                    className={`p-3.5 rounded-2xl border flex items-center justify-between cursor-pointer transition-all ${
+                      isSelected
+                        ? palette.activeCard
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
+                      <span>{cat.icon}</span>
+                      <span>{cat.title}</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleRequirement(cat.id)}
+                      className={`rounded h-4 w-4 cursor-pointer ${palette.checkbox}`}
+                    />
+                  </label>
+                );
+              }
+
+              return (
+                <div
+                  key={cat.id}
+                  className={`p-3.5 rounded-2xl border transition-all ${
+                    isSelected
+                      ? palette.activeCard
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
+                  }`}
+                >
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
+                      <span>{cat.icon}</span>
+                      <span>{cat.title}</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleRequirement(cat.id)}
+                      className={`rounded h-4 w-4 cursor-pointer ${palette.checkbox}`}
+                    />
+                  </label>
+
+                  {isSelected && (
+                    <div className={`mt-3 pt-2.5 border-t ${palette.divider} space-y-1.5 animate-in fade-in zoom-in-95`}>
+                      <span className={`text-[10px] font-bold uppercase tracking-wider ${palette.subLabel} block`}>
+                        {cat.subPrompt || 'Choose Options:'}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {cat.options.map((opt) => {
+                          const isChecked = specialRequirements.includes(opt.id);
+                          return (
+                            <button
+                              type="button"
+                              key={opt.id}
+                              onClick={() => toggleRequirement(opt.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1 ${
+                                isChecked
+                                  ? palette.activeChip
+                                  : `bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 ${palette.inactiveHover}`
+                              }`}
+                            >
+                              <span>{isChecked ? '✓' : '+'}</span>
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })}
 
-            {/* 2. Audio & Video Recording Card with Sub-options */}
-            <div
-              className={`p-3.5 rounded-2xl border transition-all ${
-                specialRequirements.includes('Audio System')
-                  ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500/50'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
-              }`}
-            >
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
-                  <span>🔊</span>
-                  <span>Audio &amp; Coverage System</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={specialRequirements.includes('Audio System')}
-                  onChange={() => toggleRequirement('Audio System')}
-                  className="rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
-                />
-              </label>
-
-              {specialRequirements.includes('Audio System') && (
-                <div className="mt-3 pt-2.5 border-t border-indigo-200/60 dark:border-indigo-900/60 space-y-1.5 animate-in fade-in zoom-in-95">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
-                    Select Audio/Video Options:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'Still Photography', label: '📸 Photo Coverage' },
-                      { id: 'HD Video Recording', label: '🎥 Video Recording' },
-                      { id: 'Live Video Telecast', label: '📡 Live Telecast (YouTube/Zoom)' },
-                      { id: 'Stage Return Monitors', label: '🔊 Extra Stage Speakers' },
-                    ].map((opt) => {
-                      const isChecked = specialRequirements.includes(opt.id);
-                      return (
-                        <button
-                          type="button"
-                          key={opt.id}
-                          onClick={() => toggleRequirement(opt.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1 ${
-                            isChecked
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-indigo-400'
-                          }`}
-                        >
-                          <span>{isChecked ? '✓' : '+'}</span>
-                          <span>{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 3. Projector & Display Card with Sub-options */}
-            <div
-              className={`p-3.5 rounded-2xl border transition-all ${
-                specialRequirements.includes('Projector')
-                  ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 ring-1 ring-emerald-500/50'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
-              }`}
-            >
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
-                  <span>📽️</span>
-                  <span>Projector &amp; Presentation</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={specialRequirements.includes('Projector')}
-                  onChange={() => toggleRequirement('Projector')}
-                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 cursor-pointer"
-                />
-              </label>
-
-              {specialRequirements.includes('Projector') && (
-                <div className="mt-3 pt-2.5 border-t border-emerald-200/60 dark:border-emerald-900/60 space-y-1.5 animate-in fade-in zoom-in-95">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
-                    Presentation Tools:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'Stage HDMI Interface', label: 'HDMI Cable Interface' },
-                      { id: 'Wireless Presentation Clicker', label: 'Wireless Clicker' },
-                      { id: 'Dual Screen Display', label: 'Dual Screens' },
-                    ].map((tool) => {
-                      const isChecked = specialRequirements.includes(tool.id);
-                      return (
-                        <button
-                          type="button"
-                          key={tool.id}
-                          onClick={() => toggleRequirement(tool.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1 ${
-                            isChecked
-                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-400'
-                          }`}
-                        >
-                          <span>{isChecked ? '✓' : '+'}</span>
-                          <span>{tool.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 4. Air Conditioning (AC) */}
-            <label
-              className={`p-3.5 rounded-2xl border flex items-center justify-between cursor-pointer transition-all ${
-                specialRequirements.includes('AC')
-                  ? 'border-sky-500 bg-sky-50/40 dark:bg-sky-950/20 ring-1 ring-sky-500/50'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
-              }`}
-            >
-              <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
-                <span>❄️</span>
-                <span>Air Conditioning (Full Hall HVAC)</span>
-              </span>
-              <input
-                type="checkbox"
-                checked={specialRequirements.includes('AC')}
-                onChange={() => toggleRequirement('AC')}
-                className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4 cursor-pointer"
-              />
-            </label>
-
-            {/* 5. High-Speed Internet / LAN */}
-            <label
-              className={`p-3.5 rounded-2xl border flex items-center justify-between cursor-pointer transition-all ${
-                specialRequirements.includes('Internet')
-                  ? 'border-cyan-500 bg-cyan-50/40 dark:bg-cyan-950/20 ring-1 ring-cyan-500/50'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
-              }`}
-            >
-              <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
-                <span>🌐</span>
-                <span>High-Speed Wi-Fi / Stage LAN Port</span>
-              </span>
-              <input
-                type="checkbox"
-                checked={specialRequirements.includes('Internet')}
-                onChange={() => toggleRequirement('Internet')}
-                className="rounded text-cyan-600 focus:ring-cyan-500 h-4 w-4 cursor-pointer"
-              />
-            </label>
-
-            {/* 6. Stage Lighting & Seating */}
-            <div
-              className={`p-3.5 rounded-2xl border transition-all ${
-                specialRequirements.includes('Stage Lighting')
-                  ? 'border-amber-500 bg-amber-50/40 dark:bg-amber-950/20 ring-1 ring-amber-500/50'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60'
-              }`}
-            >
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-2 font-bold text-xs text-slate-900 dark:text-white">
-                  <span>💡</span>
-                  <span>Stage Lighting &amp; Podiums</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={specialRequirements.includes('Stage Lighting')}
-                  onChange={() => toggleRequirement('Stage Lighting')}
-                  className="rounded text-amber-600 focus:ring-amber-500 h-4 w-4 cursor-pointer"
-                />
-              </label>
-
-              {specialRequirements.includes('Stage Lighting') && (
-                <div className="mt-3 pt-2.5 border-t border-amber-200/60 dark:border-amber-900/60 space-y-1.5 animate-in fade-in zoom-in-95">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 block">
-                    Stage Requirements:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'Stage Focus Lights', label: 'Spot Focus Lights' },
-                      { id: 'Dignitary Stage Chairs', label: 'VIP Chairs on Stage' },
-                      { id: 'Podium Stand & Banner Frame', label: 'Podium Banner Frame' },
-                    ].map((stg) => {
-                      const isChecked = specialRequirements.includes(stg.id);
-                      return (
-                        <button
-                          type="button"
-                          key={stg.id}
-                          onClick={() => toggleRequirement(stg.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1 ${
-                            isChecked
-                              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-amber-400'
-                          }`}
-                        >
-                          <span>{isChecked ? '✓' : '+'}</span>
-                          <span>{stg.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 7. Other Custom Requirements Card */}
+            {/* Other Custom Requirements Card */}
             <div
               className={`p-3.5 rounded-2xl border transition-all sm:col-span-2 lg:col-span-3 ${
                 specialRequirements.includes('Other')

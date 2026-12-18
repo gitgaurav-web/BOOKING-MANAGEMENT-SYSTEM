@@ -22,6 +22,8 @@ import {
   parseBookingTerms,
   DEFAULT_BOOKING_PURPOSES,
   parseBookingPurposes,
+  DEFAULT_EQUIPMENT_CATEGORIES,
+  parseEquipmentCategories,
   DEFAULT_EMAIL_SETTINGS,
   parseEmailGuidelines,
 } from '../../contexts/SettingsContext';
@@ -29,6 +31,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { DataArchivalManager } from '../../components/admin/DataArchivalManager';
 import { OrderedRuleList } from '../../components/admin/OrderedRuleList';
 import { HallQuickEditor } from '../../components/admin/HallQuickEditor';
+import { EquipmentCategoriesEditor } from '../../components/admin/EquipmentCategoriesEditor';
 
 type SettingsSectionTab =
   | 'ALL'
@@ -170,7 +173,14 @@ export const AdminSettingsPage: React.FC = () => {
 
   const currentTermsList = parseBookingTerms(settings.bookingTermsAndConditions);
   const currentPurposesList = parseBookingPurposes(settings.bookingPurposesCatalog);
+  const currentEquipmentCategories = parseEquipmentCategories(settings.equipmentCategoriesCatalog);
   const currentGuidelinesList = parseEmailGuidelines(settings.emailFacultyGuidelines);
+
+  const handleResetEquipmentCategories = () => {
+    if (window.confirm('Restore default Booking Form Section 5 equipment cards and options?')) {
+      handleChange('equipmentCategoriesCatalog', JSON.stringify(DEFAULT_EQUIPMENT_CATEGORIES));
+    }
+  };
 
   const handleResetTerms = () => {
     if (window.confirm('Restore default institutional Terms & Conditions?')) {
@@ -634,6 +644,15 @@ export const AdminSettingsPage: React.FC = () => {
                   className={`${inputClass} mt-2 font-mono`}
                 />
               </details>
+
+              <div className="pt-4 mt-2 border-t border-slate-100 dark:border-slate-800">
+                <EquipmentCategoriesEditor
+                  categories={currentEquipmentCategories}
+                  canEdit={isSuperAdmin}
+                  onChange={(updated) => handleChange('equipmentCategoriesCatalog', JSON.stringify(updated))}
+                  onResetDefault={handleResetEquipmentCategories}
+                />
+              </div>
             </section>
 
             {/* COLUMN 4B: Facility Booking Terms & Conditions */}

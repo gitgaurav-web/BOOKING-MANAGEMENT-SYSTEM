@@ -66,6 +66,86 @@ export const DEFAULT_HALL_CALENDAR_LABELS: Record<string, string> = {
   AV: 'Sir MV Hall',
 };
 
+export interface EquipmentSubOptionConfig {
+  id: string;
+  label: string;
+}
+
+export interface EquipmentCategoryConfig {
+  id: string;
+  title: string;
+  icon: string;
+  color: string;
+  subPrompt?: string;
+  options: EquipmentSubOptionConfig[];
+}
+
+export const DEFAULT_EQUIPMENT_CATEGORIES: EquipmentCategoryConfig[] = [
+  {
+    id: 'Microphone',
+    title: 'Microphone Setup',
+    icon: '🎙️',
+    color: 'blue',
+    subPrompt: 'Choose Mic Types:',
+    options: [
+      { id: 'Handheld Cordless Mic', label: 'Handmic (Cordless)' },
+      { id: 'Collar / Lapel Mic', label: 'Collar / Handsfree' },
+      { id: 'Podium Gooseneck Mic', label: 'Podium Mic' },
+    ],
+  },
+  {
+    id: 'Audio System',
+    title: 'Audio & Coverage System',
+    icon: '🔊',
+    color: 'indigo',
+    subPrompt: 'Select Audio/Video Options:',
+    options: [
+      { id: 'Still Photography', label: '📸 Photo Coverage' },
+      { id: 'HD Video Recording', label: '🎥 Video Recording' },
+      { id: 'Live Video Telecast', label: '📡 Live Telecast (YouTube/Zoom)' },
+      { id: 'Stage Return Monitors', label: '🔊 Extra Stage Speakers' },
+    ],
+  },
+  {
+    id: 'Projector',
+    title: 'Projector & Presentation',
+    icon: '📽️',
+    color: 'emerald',
+    subPrompt: 'Presentation Tools:',
+    options: [
+      { id: 'Stage HDMI Interface', label: 'HDMI Cable Interface' },
+      { id: 'Wireless Presentation Clicker', label: 'Wireless Clicker' },
+      { id: 'Dual Screen Display', label: 'Dual Screens' },
+    ],
+  },
+  {
+    id: 'AC',
+    title: 'Air Conditioning (Full Hall HVAC)',
+    icon: '❄️',
+    color: 'sky',
+    options: [],
+  },
+  {
+    id: 'Internet',
+    title: 'High-Speed Wi-Fi / Stage LAN Port',
+    icon: '🌐',
+    color: 'cyan',
+    options: [],
+  },
+  {
+    id: 'Stage Lighting',
+    title: 'Stage Lighting & Podiums',
+    icon: '💡',
+    color: 'amber',
+    subPrompt: 'Stage Requirements:',
+    options: [
+      { id: 'Stage Focus Lights', label: 'Spot Focus Lights' },
+      { id: 'Dignitary Stage Chairs', label: 'VIP Chairs on Stage' },
+      { id: 'Podium Stand & Banner Frame', label: 'Podium Banner Frame' },
+    ],
+  },
+];
+
 export const ALLOWED_SETTING_KEYS = new Set([
   'siteName',
   'institutionName',
@@ -89,6 +169,7 @@ export const ALLOWED_SETTING_KEYS = new Set([
   'bookingTermsAndConditions',
   'bookingPurposesCatalog',
   'hallCalendarLabels',
+  'equipmentCategoriesCatalog',
   ...EMAIL_SETTING_KEYS,
 ]);
 
@@ -119,6 +200,7 @@ router.get('/', async (_req: Request, res: Response): Promise<void> => {
       bookingTermsAndConditions: JSON.stringify(DEFAULT_BOOKING_TERMS),
       bookingPurposesCatalog: JSON.stringify(DEFAULT_BOOKING_PURPOSES),
       hallCalendarLabels: JSON.stringify(DEFAULT_HALL_CALENDAR_LABELS),
+      equipmentCategoriesCatalog: JSON.stringify(DEFAULT_EQUIPMENT_CATEGORIES),
       emailHeaderTitle: 'SRI SAIRAM COLLEGE OF ENGINEERING',
       emailHeaderSubtitle: 'Central Facilities Office • Official Campus Reservation Service',
       emailApprovedHeadline: 'Your Facility Reservation is Confirmed!',
@@ -251,6 +333,57 @@ router.put('/', authenticate, requireRole('ADMIN', 'SUPER_ADMIN'), apiMutationRa
         updates.hallCalendarLabels = JSON.stringify(sanitized);
       } catch {
         res.status(400).json({ error: 'Invalid format for hallCalendarLabels. Must be a valid JSON object.' });
+        return;
+      }
+    }
+
+    // 1.2b Super Admin only validation for structured booking equipment categories
+    if (updates.equipmentCategoriesCatalog !== undefined) {
+      if (req.user?.role !== 'SUPER_ADMIN') {
+        res.status(403).json({
+          error: 'Permission Denied: Only Super Admin (IQAC) is authorized to modify Booking Equipment Categories.',
+        });
+        return;
+      }
+      try {
+        const parsed = typeof updates.equipmentCategoriesCatalog === 'string'
+          ? JSON.parse(updates.equipmentCategoriesCatalog)
+          : updates.equipmentCategoriesCatalog;
+
+        if (!Array.isArray(parsed)) {
+          res.status(400).json({ error: 'equipmentCategoriesCatalog must be a JSON array.' });
+          return;
+        }
+
+        const sanitizedCategories = parsed
+          .map((cat: any) => {
+            const title = String(cat?.title ?? '').trim().slice(0, 80);
+            const id = String(cat?.id ?? title).trim().slice(0, 80);
+            if (!id || !title) return null;
+            const rawOpts = Array.isArray(cat?.options) ? cat.options : [];
+            const options = rawOpts
+              .map((opt: any) => {
+                const label = String(opt?.label ?? '').trim().slice(0, 80);
+                const optId = String(opt?.id ?? label).trim().slice(0, 80);
+                if (!optId || !label) return null;
+                return { id: optId, label };
+              })
+              .filter(Boolean);
+
+            return {
+              id,
+              title,
+              icon: String(cat?.icon ?? '🔧').trim().slice(0, 8) || '🔧',
+              color: String(cat?.color ?? 'blue').trim().slice(0, 20) || 'blue',
+              ...(cat?.subPrompt ? { subPrompt: String(cat.subPrompt).trim().slice(0, 80) } : {}),
+              options,
+            };
+          })
+          .filter(Boolean);
+
+        updates.equipmentCategoriesCatalog = JSON.stringify(sanitizedCategories);
+      } catch {
+        res.status(400).json({ error: 'Invalid format for equipmentCategoriesCatalog. Must be a valid JSON array.' });
         return;
       }
     }

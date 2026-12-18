@@ -24,6 +24,7 @@ export interface SystemSettings {
   bookingTermsAndConditions?: string;
   bookingPurposesCatalog?: string;
   hallCalendarLabels?: string;
+  equipmentCategoriesCatalog?: string;
   googleClientId?: string;
   // Super Admin Email Customization
   emailHeaderTitle?: string;
@@ -78,6 +79,123 @@ export const DEFAULT_EMAIL_GUIDELINES: string[] = [
   'Hall Decorum: Food, colored beverages, and sticking adhesive tapes or nails on walls/furniture are strictly prohibited.',
   'Post-Event Checklist: Ensure all lights, projectors, and air conditioning units are switched off immediately upon conclusion.',
 ];
+
+export interface EquipmentSubOptionConfig {
+  id: string;
+  label: string;
+}
+
+export interface EquipmentCategoryConfig {
+  id: string;
+  title: string;
+  icon: string;
+  color: string;
+  subPrompt?: string;
+  options: EquipmentSubOptionConfig[];
+}
+
+export const DEFAULT_EQUIPMENT_CATEGORIES: EquipmentCategoryConfig[] = [
+  {
+    id: 'Microphone',
+    title: 'Microphone Setup',
+    icon: '🎙️',
+    color: 'blue',
+    subPrompt: 'Choose Mic Types:',
+    options: [
+      { id: 'Handheld Cordless Mic', label: 'Handmic (Cordless)' },
+      { id: 'Collar / Lapel Mic', label: 'Collar / Handsfree' },
+      { id: 'Podium Gooseneck Mic', label: 'Podium Mic' },
+    ],
+  },
+  {
+    id: 'Audio System',
+    title: 'Audio & Coverage System',
+    icon: '🔊',
+    color: 'indigo',
+    subPrompt: 'Select Audio/Video Options:',
+    options: [
+      { id: 'Still Photography', label: '📸 Photo Coverage' },
+      { id: 'HD Video Recording', label: '🎥 Video Recording' },
+      { id: 'Live Video Telecast', label: '📡 Live Telecast (YouTube/Zoom)' },
+      { id: 'Stage Return Monitors', label: '🔊 Extra Stage Speakers' },
+    ],
+  },
+  {
+    id: 'Projector',
+    title: 'Projector & Presentation',
+    icon: '📽️',
+    color: 'emerald',
+    subPrompt: 'Presentation Tools:',
+    options: [
+      { id: 'Stage HDMI Interface', label: 'HDMI Cable Interface' },
+      { id: 'Wireless Presentation Clicker', label: 'Wireless Clicker' },
+      { id: 'Dual Screen Display', label: 'Dual Screens' },
+    ],
+  },
+  {
+    id: 'AC',
+    title: 'Air Conditioning (Full Hall HVAC)',
+    icon: '❄️',
+    color: 'sky',
+    options: [],
+  },
+  {
+    id: 'Internet',
+    title: 'High-Speed Wi-Fi / Stage LAN Port',
+    icon: '🌐',
+    color: 'cyan',
+    options: [],
+  },
+  {
+    id: 'Stage Lighting',
+    title: 'Stage Lighting & Podiums',
+    icon: '💡',
+    color: 'amber',
+    subPrompt: 'Stage Requirements:',
+    options: [
+      { id: 'Stage Focus Lights', label: 'Spot Focus Lights' },
+      { id: 'Dignitary Stage Chairs', label: 'VIP Chairs on Stage' },
+      { id: 'Podium Stand & Banner Frame', label: 'Podium Banner Frame' },
+    ],
+  },
+];
+
+export const parseEquipmentCategories = (raw?: string): EquipmentCategoryConfig[] => {
+  if (!raw) return DEFAULT_EQUIPMENT_CATEGORIES;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const valid = parsed
+        .map((c: any) => {
+          const title = String(c?.title ?? '').trim();
+          const id = String(c?.id ?? title).trim();
+          if (!id || !title) return null;
+          const options = Array.isArray(c?.options)
+            ? c.options
+                .map((o: any) => {
+                  const label = String(o?.label ?? '').trim();
+                  const optId = String(o?.id ?? label).trim();
+                  return optId && label ? { id: optId, label } : null;
+                })
+                .filter(Boolean) as EquipmentSubOptionConfig[]
+            : [];
+          return {
+            id,
+            title,
+            icon: String(c?.icon ?? '🔧').trim() || '🔧',
+            color: String(c?.color ?? 'blue').trim() || 'blue',
+            ...(c?.subPrompt ? { subPrompt: String(c.subPrompt).trim() } : {}),
+            options,
+          };
+        })
+        .filter(Boolean) as EquipmentCategoryConfig[];
+      if (valid.length > 0) return valid;
+    }
+  } catch {
+    // Fallback to defaults on malformed JSON
+  }
+  return DEFAULT_EQUIPMENT_CATEGORIES;
+};
 
 export const DEFAULT_HALL_CALENDAR_LABELS: Record<string, string> = {
   SEMINAR: 'Seminar',
@@ -203,6 +321,7 @@ const defaultSettings: SystemSettings = {
   storeNotificationEmail: 'store@sairamce.edu.in',
   bookingTermsAndConditions: JSON.stringify(DEFAULT_BOOKING_TERMS),
   hallCalendarLabels: JSON.stringify(DEFAULT_HALL_CALENDAR_LABELS),
+  equipmentCategoriesCatalog: JSON.stringify(DEFAULT_EQUIPMENT_CATEGORIES),
   ...DEFAULT_EMAIL_SETTINGS,
 };
 

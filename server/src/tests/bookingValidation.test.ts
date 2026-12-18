@@ -238,5 +238,15 @@ test('Holiday Hall Scope Matching: Supports ALL, Seminar Hall, AV Hall, Sir MV H
   assert.strictEqual(doesHolidayApplyToHall('AV Hall', 'Leo Muthu Central Seminar Hall'), false);
 });
 
+test('Equipment Categories Catalog: Allowlisted for IQAC editing with default Section 5 cards', async () => {
+  const { ALLOWED_SETTING_KEYS, DEFAULT_EQUIPMENT_CATEGORIES } = await import('../routes/settings');
+
+  assert.strictEqual(ALLOWED_SETTING_KEYS.has('equipmentCategoriesCatalog'), true);
+  assert.strictEqual(Array.isArray(DEFAULT_EQUIPMENT_CATEGORIES), true);
+  assert.strictEqual(DEFAULT_EQUIPMENT_CATEGORIES.length >= 6, true);
+  const mic = DEFAULT_EQUIPMENT_CATEGORIES.find((c) => c.id === 'Microphone');
+  assert.strictEqual(mic?.options.length, 3);
+});
+
 
 
