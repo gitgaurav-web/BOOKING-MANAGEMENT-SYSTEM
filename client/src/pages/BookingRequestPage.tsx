@@ -24,7 +24,7 @@ import { Hall, Department } from '../types';
 export const BookingRequestPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, updateUserPhone } = useAuth();
   const { settings } = useSettings();
 
   const [halls, setHalls] = useState<Hall[]>([]);
@@ -134,6 +134,13 @@ export const BookingRequestPage: React.FC = () => {
   useEffect(() => {
     loadFormData();
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    setCoordinatorName((prev) => prev || user.name || '');
+    setContactNumber((prev) => prev || user.phone || '');
+    setEmail((prev) => prev || user.email || '');
+  }, [user]);
 
   // Live availability check to immediately detect & highlight blocked dates, holidays or conflicts in RED
   useEffect(() => {
@@ -496,10 +503,14 @@ export const BookingRequestPage: React.FC = () => {
         additionalNotes: additionalNotes.trim(),
       };
 
-      const res = await apiRequest('/bookings', {
+      const res = await apiRequest<{ bookingId: string; updatedUserPhone?: string | null }>('/bookings', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+
+      if (res.updatedUserPhone) {
+        updateUserPhone(res.updatedUserPhone);
+      }
 
       setSuccessBookingId(res.bookingId);
       confetti({
@@ -1229,6 +1240,9 @@ export const BookingRequestPage: React.FC = () => {
                   <span>{fieldErrors.contactNumber}</span>
                 </p>
               )}
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                Auto-saved to your profile after booking &amp; pre-filled next time (editable anytime).
+              </span>
             </div>
 
             <div className="sm:col-span-2">

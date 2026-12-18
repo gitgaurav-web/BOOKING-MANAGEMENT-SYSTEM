@@ -139,11 +139,21 @@ router.get('/', authenticate, requireRole('COO', 'ADMIN', 'SUPER_ADMIN'), async 
         status: true,
         createdAt: true,
         department: true,
+        bookings: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { contactNumber: true },
+        },
         _count: { select: { bookings: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
-    res.json(users);
+
+    const enriched = users.map(({ bookings, ...u }) => ({
+      ...u,
+      phone: u.phone?.trim() || bookings[0]?.contactNumber || null,
+    }));
+    res.json(enriched);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch users.' });
   }

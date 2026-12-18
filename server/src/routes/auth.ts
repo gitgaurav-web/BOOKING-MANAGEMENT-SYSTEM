@@ -9,6 +9,27 @@ import { authRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
+/**
+ * Resolves a user's contact phone number, lazily backfilling from their latest booking
+ * if they originally signed in via Google SSO without providing a phone number.
+ */
+async function resolveEffectiveUserPhone(userId: string, storedPhone: string | null | undefined): Promise<string | null> {
+  if (storedPhone && storedPhone.trim()) return storedPhone.trim();
+  const latestBooking = await prisma.booking.findFirst({
+    where: { userId },
+    orderBy: { createdAt: 'desc' },
+    select: { contactNumber: true },
+  });
+  const candidate = latestBooking?.contactNumber?.trim() || null;
+  if (candidate) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { phone: candidate },
+    }).catch(() => {});
+  }
+  return candidate;
+}
+
 // Register
 router.post('/register', authRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -171,6 +192,8 @@ router.post('/login', authRateLimiter, async (req: Request, res: Response): Prom
       { expiresIn: '7d' }
     );
 
+    const effectivePhone = await resolveEffectiveUserPhone(user.id, user.phone);
+
     await logActivity(user.id, 'LOGIN', 'USER', user.id, `User ${user.name} logged in.`);
 
     res.json({
@@ -181,7 +204,7 @@ router.post('/login', authRateLimiter, async (req: Request, res: Response): Prom
         email: user.email,
         role: user.role,
         department: user.department?.name,
-        phone: user.phone,
+        phone: effectivePhone,
       },
     });
   } catch (error) {
@@ -203,11 +226,13 @@ router.get('/me', authenticate, async (req: AuthRequest, res: Response): Promise
       return;
     }
 
+    const effectivePhone = await resolveEffectiveUserPhone(user.id, user.phone);
+
     res.json({
       id: user.id,
       name: user.name,
       email: user.email,
-      phone: user.phone,
+      phone: effectivePhone,
       role: user.role,
       department: user.department,
       departmentId: user.departmentId,
@@ -394,6 +419,8 @@ router.post('/google', authRateLimiter, async (req: Request, res: Response): Pro
       { expiresIn: '7d' }
     );
 
+    const effectivePhone = await resolveEffectiveUserPhone(user.id, user.phone);
+
     await logActivity(user.id, 'LOGIN_SSO', 'USER', user.id, `User ${user.name} signed in via verified Sairam Google Workspace.`);
 
     res.json({
@@ -404,7 +431,7 @@ router.post('/google', authRateLimiter, async (req: Request, res: Response): Pro
         email: user.email,
         role: user.role,
         department: user.department?.name,
-        phone: user.phone,
+        phone: effectivePhone,
       },
     });
   } catch (error) {

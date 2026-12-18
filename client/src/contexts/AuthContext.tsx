@@ -10,6 +10,7 @@ interface AuthContextType {
   loginDemo: (email: string) => Promise<void>;
   register: (data: { name: string; email: string; password: string; phone?: string; departmentId?: string }) => Promise<void>;
   logout: () => void;
+  updateUserPhone: (phone: string) => void;
   isAdmin: boolean;
   isSuperAdmin: boolean;
   isCoo: boolean;
@@ -80,13 +81,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  const updateUserPhone = (phone: string) => {
+    const cleanPhone = phone.trim();
+    if (!cleanPhone) return;
+    setUser((prev) => (prev ? { ...prev, phone: cleanPhone } : prev));
+  };
+
   const isCoo = !!user && user.role === 'COO';
   const isSuperAdmin = !!user && user.role === 'SUPER_ADMIN';
   const canApproveBookings = !!user && user.role === 'SUPER_ADMIN' && user.email?.toLowerCase() === 'iqac@sairamce.edu.in';
   const isAdmin = !!user && (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'COO');
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, loginDemo, register, logout, isAdmin, isSuperAdmin, isCoo, canApproveBookings }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, loginDemo, register, logout, updateUserPhone, isAdmin, isSuperAdmin, isCoo, canApproveBookings }}>
       {children}
     </AuthContext.Provider>
   );

@@ -440,7 +440,7 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
         collision = await tx.booking.findUnique({ where: { bookingId }, select: { id: true } });
       }
 
-      return await tx.booking.create({
+      const createdBooking = await tx.booking.create({
         data: {
           bookingId,
           userId: user.id,
@@ -460,8 +460,8 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
           mementoCount: mCount,
           requestedBy: user.name,
           coordinatorName: coordinatorName || user.name,
-          contactNumber,
-          email,
+          contactNumber: String(contactNumber).trim(),
+          email: cleanContactEmail,
           specialRequirements: JSON.stringify(normalizeSpecialRequirements(specialRequirements)),
           attachmentUrl: attachmentUrl || null,
           additionalNotes,
@@ -471,6 +471,24 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
         },
         include: { hall: true, department: true },
       });
+
+      // Automatically save/sync phone number onto user's profile (especially for Google SSO accounts with no phone)
+      // Only overwrite an existing phone when booking under the user's own email so admin proxy bookings don't clobber admin phone
+      const cleanPhone = String(contactNumber).trim();
+      const dbUser = await tx.user.findUnique({
+        where: { id: user.id },
+        select: { phone: true, email: true },
+      });
+      if (dbUser && (!dbUser.phone?.trim() || cleanContactEmail === dbUser.email.trim().toLowerCase())) {
+        if (dbUser.phone?.trim() !== cleanPhone) {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { phone: cleanPhone },
+          });
+        }
+      }
+
+      return createdBooking;
     });
 
     await logActivity(
@@ -535,9 +553,15 @@ router.post('/', authenticate, apiMutationRateLimiter, async (req: AuthRequest, 
       adminNotes: booking.adminNotes || undefined,
     }).catch(err => console.error('Outbound email error:', err));
 
+    const latestProfile = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { phone: true },
+    });
+
     res.status(201).json({
       ...booking,
       specialRequirements: normalizeSpecialRequirements(booking.specialRequirements),
+      updatedUserPhone: latestProfile?.phone || null,
       message: isIqac
         ? 'Booking created and confirmed successfully.'
         : 'Booking request submitted successfully. Waiting for IQAC approval.',
